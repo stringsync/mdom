@@ -273,9 +273,30 @@ describe("MHistory", () => {
 			}),
 		).toThrow("failed");
 		expect(events).toEqual([
-			{ kind: "edit", label: "Marks" },
-			{ kind: "undo", label: "Marks" },
-			{ kind: "redo", label: "Marks" },
+			{
+				kind: "edit",
+				label: "Marks",
+				stepId: 1,
+				affectedParts: ["P1"],
+				affectedMeasures: [{ partId: "P1", measureIndex: 0 }],
+				wholeScore: false,
+			},
+			{
+				kind: "undo",
+				label: "Marks",
+				stepId: 0,
+				affectedParts: ["P1"],
+				affectedMeasures: [{ partId: "P1", measureIndex: 0 }],
+				wholeScore: false,
+			},
+			{
+				kind: "redo",
+				label: "Marks",
+				stepId: 1,
+				affectedParts: ["P1"],
+				affectedMeasures: [{ partId: "P1", measureIndex: 0 }],
+				wholeScore: false,
+			},
 		]);
 		expect(contents).toEqual([
 			["accent", "staccato"],
@@ -483,7 +504,16 @@ describe("MHistory", () => {
 		expect(first.getAttribute("color")).toBe("red");
 		history.edit("Blue", () => first.setAttribute("color", "blue"));
 		expect(history.undoLabel).toBe("Blue");
-		expect(events).toEqual([{ kind: "edit", label: "Color" }]);
+		expect(events).toEqual([
+			{
+				kind: "edit",
+				label: "Color",
+				stepId: 1,
+				affectedParts: ["P1"],
+				affectedMeasures: [{ partId: "P1", measureIndex: 0 }],
+				wholeScore: false,
+			},
+		]);
 	});
 	it("does not replay changes to unrelated unattached builders", () => {
 		const builder = new MElement("probe");
@@ -541,5 +571,533 @@ describe("MHistory", () => {
 		unlisten();
 		history.undo();
 		expect(first.getAttribute("color")).toBeNull();
+	});
+
+	it("tracks stable step IDs and stack depths across edits, undo, redo, branching, and disposal", () => {
+		const observed: Array<{
+			kind: MHistoryChange["kind"];
+			eventStepId: number;
+			historyStepId: number;
+			undoCount: number;
+			redoCount: number;
+		}> = [];
+		history.events.on("change", (event) => {
+			observed.push({
+				kind: event.kind,
+				eventStepId: event.stepId,
+				historyStepId: history.stepId,
+				undoCount: history.undoCount,
+				redoCount: history.redoCount,
+			});
+		});
+
+		expect(history.stepId).toBe(0);
+		expect(history.undoCount).toBe(0);
+		expect(history.redoCount).toBe(0);
+
+		history.edit("One", () => first.setAttribute("color", "red"));
+		history.edit("Two", () => first.setAttribute("color", "blue"));
+		expect(history.stepId).toBe(2);
+		expect(history.undoCount).toBe(2);
+		expect(history.redoCount).toBe(0);
+
+		// No-op and failed edits do not advance stepId or stack counts.
+		history.edit("Empty", () => {});
+		expect(() =>
+			history.edit("Fail", () => {
+				first.setAttribute("color", "black");
+				throw new Error("boom");
+			}),
+		).toThrow("boom");
+		expect(history.stepId).toBe(2);
+		expect(history.undoCount).toBe(2);
+		expect(history.redoCount).toBe(0);
+
+		// Undo all the way back to initial state, then redo.
+		expect(history.undo()).toBe(true);
+		expect(history.stepId).toBe(1);
+		expect(history.undo()).toBe(true);
+		expect(history.stepId).toBe(0);
+		expect(history.undo()).toBe(false);
+		expect(history.redo()).toBe(true);
+		expect(history.stepId).toBe(1);
+
+		// Branching after undo mints a fresh unused step ID instead of reusing 2.
+		history.edit("Branch", () => second.setAttribute("color", "green"));
+		expect(history.stepId).toBe(3);
+		expect(history.undoCount).toBe(2);
+		expect(history.redoCount).toBe(0);
+
+		expect(history.undo()).toBe(true);
+		expect(history.stepId).toBe(1);
+		expect(history.redo()).toBe(true);
+		expect(history.stepId).toBe(3);
+
+		expect(observed).toEqual([
+			{
+				kind: "edit",
+				eventStepId: 1,
+				historyStepId: 1,
+				undoCount: 1,
+				redoCount: 0,
+			},
+			{
+				kind: "edit",
+				eventStepId: 2,
+				historyStepId: 2,
+				undoCount: 2,
+				redoCount: 0,
+			},
+			{
+				kind: "undo",
+				eventStepId: 1,
+				historyStepId: 1,
+				undoCount: 1,
+				redoCount: 1,
+			},
+			{
+				kind: "undo",
+				eventStepId: 0,
+				historyStepId: 0,
+				undoCount: 0,
+				redoCount: 2,
+			},
+			{
+				kind: "redo",
+				eventStepId: 1,
+				historyStepId: 1,
+				undoCount: 1,
+				redoCount: 1,
+			},
+			{
+				kind: "edit",
+				eventStepId: 3,
+				historyStepId: 3,
+				undoCount: 2,
+				redoCount: 0,
+			},
+			{
+				kind: "undo",
+				eventStepId: 1,
+				historyStepId: 1,
+				undoCount: 1,
+				redoCount: 1,
+			},
+			{
+				kind: "redo",
+				eventStepId: 3,
+				historyStepId: 3,
+				undoCount: 2,
+				redoCount: 0,
+			},
+		]);
+
+		// Disposal preserves the current stepId as the new baseline so later edits never collide.
+		history.dispose();
+		expect(history.stepId).toBe(3);
+		expect(history.undoCount).toBe(0);
+		expect(history.redoCount).toBe(0);
+		history.edit("After dispose", () => first.setAttribute("color", "purple"));
+		expect(history.stepId).toBe(4);
+		expect(history.undoCount).toBe(1);
+		expect(history.undo()).toBe(true);
+		expect(history.stepId).toBe(3);
+		expect(history.undoCount).toBe(0);
+	});
+
+	it("freezes change payloads and ignores net-zero mutations in the same step", () => {
+		const multi =
+			new MDOMParser().parseFromString(`<score-partwise version="4.0">
+			<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+			<part id="P1">
+				<measure number="1"><attributes><divisions>4</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="2"><note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+			</part>
+		</score-partwise>`);
+		const m0Note = required(
+			multi.score.parts[0]?.measures[0]?.notes[0],
+			"m0 note",
+		);
+		const m1Note = required(
+			multi.score.parts[0]?.measures[1]?.notes[0],
+			"m1 note",
+		);
+		const events: MHistoryChange[] = [];
+		multi.history.events.on("change", (event) => events.push(event));
+
+		multi.history.edit("Mixed net-zero and real", () => {
+			m0Note.setAttribute("color", "red");
+			m0Note.removeAttribute("color");
+			m1Note.setPitch({ step: "E", octave: 4 });
+		});
+
+		const event = required(events[0], "event");
+		expect(event).toEqual({
+			kind: "edit",
+			label: "Mixed net-zero and real",
+			stepId: 1,
+			affectedParts: ["P1"],
+			affectedMeasures: [{ partId: "P1", measureIndex: 1 }],
+			wholeScore: false,
+		});
+		expect(Object.isFrozen(event)).toBe(true);
+		expect(Object.isFrozen(event.affectedParts)).toBe(true);
+		expect(Object.isFrozen(event.affectedMeasures)).toBe(true);
+		expect(Object.isFrozen(event.affectedMeasures[0])).toBe(true);
+	});
+
+	it("reports single-note, multi-measure span, and multi-part dirty regions consistently on edit, undo, and redo", () => {
+		const multi =
+			new MDOMParser().parseFromString(`<score-partwise version="4.0">
+			<part-list>
+				<score-part id="P1"><part-name>Violin</part-name></score-part>
+				<score-part id="P2"><part-name>Cello</part-name></score-part>
+			</part-list>
+			<part id="P1">
+				<measure number="1"><attributes><divisions>4</divisions></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="2"><note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="3"><note><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+			</part>
+			<part id="P2">
+				<measure number="1"><attributes><divisions>4</divisions></attributes><note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="2"><note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="3"><note><pitch><step>A</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+			</part>
+		</score-partwise>`);
+		const p1 = required(multi.score.parts[0], "P1");
+		const p2 = required(multi.score.parts[1], "P2");
+		const events: MHistoryChange[] = [];
+		multi.history.events.on("change", (event) => events.push(event));
+
+		// Single-note edit in P2 measure index 1.
+		multi.history.edit("Single note", () => {
+			required(p2.measures[1]?.notes[0], "p2 m1 note").setPitch({
+				step: "F",
+				octave: 3,
+			});
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Single note",
+			stepId: 1,
+			affectedParts: ["P2"],
+			affectedMeasures: [{ partId: "P2", measureIndex: 1 }],
+			wholeScore: false,
+		});
+
+		// Multi-measure slur spanning P1 measure 0 to measure 2.
+		multi.history.edit("Multi-measure slur", () => {
+			const start = required(p1.measures[0]?.notes[0], "p1 m0 note");
+			const stop = required(p1.measures[2]?.notes[0], "p1 m2 note");
+			start.addSlur(stop);
+		});
+		const expectedSpan = {
+			affectedParts: ["P1"],
+			affectedMeasures: [
+				{ partId: "P1", measureIndex: 0 },
+				{ partId: "P1", measureIndex: 2 },
+			],
+			wholeScore: false,
+		};
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Multi-measure slur",
+			stepId: 2,
+			...expectedSpan,
+		});
+
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Multi-measure slur",
+			stepId: 1,
+			...expectedSpan,
+		});
+
+		multi.history.redo();
+		expect(events.at(-1)).toEqual({
+			kind: "redo",
+			label: "Multi-measure slur",
+			stepId: 2,
+			...expectedSpan,
+		});
+
+		// Multi-part edit mutated out of score order still reports parts and measures in canonical score order.
+		multi.history.edit("Cross-part edit", () => {
+			required(p2.measures[2]?.notes[0], "p2 m2").addArticulation("accent");
+			required(p1.measures[2]?.notes[0], "p1 m2").addArticulation("staccato");
+			required(p1.measures[0]?.notes[0], "p1 m0").addArticulation("tenuto");
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Cross-part edit",
+			stepId: 3,
+			affectedParts: ["P1", "P2"],
+			affectedMeasures: [
+				{ partId: "P1", measureIndex: 0 },
+				{ partId: "P1", measureIndex: 2 },
+				{ partId: "P2", measureIndex: 2 },
+			],
+			wholeScore: false,
+		});
+	});
+
+	it("reports inserted, removed, and shifted measures on bar insert and delete across edit, undo, and redo", () => {
+		const multi =
+			new MDOMParser().parseFromString(`<score-partwise version="4.0">
+			<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+			<part id="P1">
+				<measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="2"><note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+				<measure number="3"><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+			</part>
+		</score-partwise>`);
+		const p1 = required(multi.score.parts[0], "P1");
+		const events: MHistoryChange[] = [];
+		multi.history.events.on("change", (event) => events.push(event));
+
+		// Insert a measure after bar 1 (index 0): inserts at index 1 and shifts indices 1->2, 2->3.
+		multi.history.edit("Insert bar", () => {
+			p1.insertMeasureAfter(required(p1.measures[0], "m0"));
+		});
+		const expectedInsert = {
+			affectedParts: ["P1"],
+			affectedMeasures: [
+				{ partId: "P1", measureIndex: 1 },
+				{ partId: "P1", measureIndex: 2 },
+				{ partId: "P1", measureIndex: 3 },
+			],
+			wholeScore: false,
+		};
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Insert bar",
+			stepId: 1,
+			...expectedInsert,
+		});
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Insert bar",
+			stepId: 0,
+			...expectedInsert,
+		});
+		multi.history.redo();
+		expect(events.at(-1)).toEqual({
+			kind: "redo",
+			label: "Insert bar",
+			stepId: 1,
+			...expectedInsert,
+		});
+
+		// Insert without renumbering (insertMeasureAt) still marks inserted and shifted indices.
+		multi.history.undo();
+		multi.history.edit("Insert raw", () => {
+			p1.insertMeasureAt(1, { number: "X" });
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Insert raw",
+			stepId: 2,
+			...expectedInsert,
+		});
+		multi.history.undo();
+
+		// Removing the last measure without renumbering reports its pre-removal index.
+		multi.history.edit("Remove last bar", () => {
+			required(p1.measures[2], "m2").remove();
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Remove last bar",
+			stepId: 3,
+			affectedParts: ["P1"],
+			affectedMeasures: [{ partId: "P1", measureIndex: 2 }],
+			wholeScore: false,
+		});
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Remove last bar",
+			stepId: 0,
+			affectedParts: ["P1"],
+			affectedMeasures: [{ partId: "P1", measureIndex: 2 }],
+			wholeScore: false,
+		});
+
+		// Removing a middle measure with a crossing slur to bar 0 includes bar 0, removed bar 1, and shifted bar 2.
+		multi.history.edit("Add crossing slur", () => {
+			const n0 = required(p1.measures[0]?.notes[0], "n0");
+			const n1 = required(p1.measures[1]?.notes[0], "n1");
+			n0.addSlur(n1);
+		});
+		multi.history.edit("Remove middle bar", () => {
+			p1.removeMeasure(required(p1.measures[1], "m1"));
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Remove middle bar",
+			stepId: 5,
+			affectedParts: ["P1"],
+			affectedMeasures: [
+				{ partId: "P1", measureIndex: 0 },
+				{ partId: "P1", measureIndex: 1 },
+				{ partId: "P1", measureIndex: 2 },
+			],
+			wholeScore: false,
+		});
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Remove middle bar",
+			stepId: 4,
+			affectedParts: ["P1"],
+			affectedMeasures: [
+				{ partId: "P1", measureIndex: 0 },
+				{ partId: "P1", measureIndex: 1 },
+				{ partId: "P1", measureIndex: 2 },
+			],
+			wholeScore: false,
+		});
+	});
+
+	it("sets wholeScore for score defaults, part-list, metadata, part add/remove, and non-score roots", () => {
+		const multi =
+			new MDOMParser().parseFromString(`<score-partwise version="4.0">
+			<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+			<part id="P1">
+				<measure number="1"><attributes><divisions>4</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>
+			</part>
+		</score-partwise>`);
+		const p1 = required(multi.score.parts[0], "P1");
+		const events: MHistoryChange[] = [];
+		multi.history.events.on("change", (event) => events.push(event));
+
+		// Score-level <defaults> change (creating and updating inside <defaults>).
+		multi.history.edit("Word font", () => {
+			multi.score.setWordFont({ family: "Georgia", size: 12 });
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Word font",
+			stepId: 1,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+		multi.history.edit("Update word font", () => {
+			multi.score.setWordFont({ family: "Times", size: 11 });
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Update word font",
+			stepId: 2,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Update word font",
+			stepId: 1,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+		multi.history.undo();
+		expect(events.at(-1)).toEqual({
+			kind: "undo",
+			label: "Word font",
+			stepId: 0,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+
+		// <part-list> change for a specific <score-part> sets wholeScore and names that part.
+		multi.history.edit("Rename part", () => {
+			p1.setLabel("Grand Piano");
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Rename part",
+			stepId: 3,
+			affectedParts: ["P1"],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+
+		// Score header metadata change.
+		multi.history.edit("Title", () => {
+			multi.score.setWorkTitle("Nocturne");
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Title",
+			stepId: 4,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+
+		// Adding a new part with a measure sets wholeScore and includes the new part and measure.
+		const p2 = multi.history.edit("Add part", () => {
+			const added = multi.score.addPart({ name: "Violin" });
+			added.addMeasure();
+			return added;
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Add part",
+			stepId: 5,
+			affectedParts: [p2.id],
+			affectedMeasures: [{ partId: p2.id, measureIndex: 0 }],
+			wholeScore: true,
+		});
+
+		// Removing a part sets wholeScore and names the removed part.
+		multi.history.edit("Remove part", () => {
+			p2.remove();
+		});
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Remove part",
+			stepId: 6,
+			affectedParts: [p2.id],
+			affectedMeasures: [],
+			wholeScore: true,
+		});
+
+		// Editing a detached node affects neither parts, measures, nor wholeScore.
+		const pitch = required(p1.measures[0]?.notes[0]?.pitch, "pitch");
+		multi.history.edit("Detach pitch", () => pitch.remove());
+		multi.history.edit("Edit detached", () =>
+			pitch.setAttribute("color", "red"),
+		);
+		expect(events.at(-1)).toEqual({
+			kind: "edit",
+			label: "Edit detached",
+			stepId: 8,
+			affectedParts: [],
+			affectedMeasures: [],
+			wholeScore: false,
+		});
+
+		// Non-<score-partwise> document falls back to wholeScore: true.
+		const custom = new MDocument(new MElement("custom"));
+		const customEvents: MHistoryChange[] = [];
+		custom.history.events.on("change", (event) => customEvents.push(event));
+		custom.history.edit("Custom", () => custom.root.setAttribute("a", "1"));
+		expect(customEvents).toEqual([
+			{
+				kind: "edit",
+				label: "Custom",
+				stepId: 1,
+				affectedParts: [],
+				affectedMeasures: [],
+				wholeScore: true,
+			},
+		]);
 	});
 });

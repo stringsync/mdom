@@ -196,7 +196,7 @@ describe("timing-preserving rhythm edits", () => {
 		expectRoundTrip(doc, measure);
 	});
 
-	it("rejects bar overruns and unrepresentable edits without mutation", () => {
+	it("rejects bar overruns without mutation and rebases divisions for finer durations", () => {
 		const overrun = score();
 		overrun.voice.addNote({ step: "C", octave: 4, type: "quarter" });
 		const note = overrun.voice.addNote({
@@ -217,21 +217,23 @@ describe("timing-preserving rhythm edits", () => {
 			octave: 4,
 			type: "quarter",
 		});
-		const fractionalBefore = xml(fractional.doc);
-		expect(() =>
-			fractional.voice.resize(short, { type: "quarter", dots: 1 }),
-		).toThrow("fractional duration");
-		expect(xml(fractional.doc)).toBe(fractionalBefore);
+		fractional.voice.resize(short, { type: "quarter", dots: 1 });
+		expect(short.divisions).toBe(6);
+		expect(short.beats).toBe(1.5);
+		expectRoundTrip(fractional.doc, fractional.measure);
 	});
 
-	it("refuses to overwrite tied entries without mutation", () => {
-		const { doc, voice } = score();
+	it("unlinks ties cleanly when overwriting a tied entry", () => {
+		const { doc, measure, voice } = score();
 		const first = voice.addNote({ step: "C", octave: 4, type: "quarter" });
 		const second = voice.addNote({ step: "D", octave: 4, type: "quarter" });
 		first.addTie(second);
-		const before = xml(doc);
-		expect(() => voice.resize(first, { type: "half" })).toThrow("ties");
-		expect(xml(doc)).toBe(before);
+		voice.resize(first, { type: "half" });
+		expect(voice.notes).toEqual([first]);
+		expect(first.beats).toBe(2);
+		expect(first.ties).toEqual([]);
+		expect(first.playbackTies).toEqual([]);
+		expectRoundTrip(doc, measure);
 	});
 
 	it("splits a rest through rest-to-rest replacement", () => {

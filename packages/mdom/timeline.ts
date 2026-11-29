@@ -186,3 +186,65 @@ function nextNoteFrom(children: readonly MNode[], from: number): Note | null {
 	}
 	return null;
 }
+
+/**
+ * Rebuild `<backup>`/`<forward>` movers in `measure` so every element present
+ * in `targetOnsets` lands on its exact target onset in divisions. Existing
+ * movers are stripped and replaced with the minimal movers needed.
+ */
+export function rebuildMovers(
+	measure: Measure,
+	targetOnsets: ReadonlyMap<MElement, number>,
+): void {
+	for (const node of [...measure.children]) {
+		if (
+			node instanceof MElement &&
+			(node.tag === "backup" || node.tag === "forward")
+		) {
+			node.remove();
+		}
+	}
+	let cursor = 0;
+	for (const node of [...measure.children]) {
+		if (!(node instanceof MElement)) {
+			continue;
+		}
+		if (node.tag === "print" || node.tag === "barline") {
+			continue;
+		}
+		if (node instanceof Note) {
+			if (node.isChordMember) {
+				continue;
+			}
+			const target = targetOnsets.get(node);
+			if (target != null && target !== cursor) {
+				insertMoverBefore(measure, node, target - cursor);
+				cursor = target;
+			}
+			if (!node.isGrace) {
+				cursor += node.duration ?? 0;
+			}
+			continue;
+		}
+		const target = targetOnsets.get(node);
+		if (target != null && target !== cursor) {
+			insertMoverBefore(measure, node, target - cursor);
+			cursor = target;
+		}
+	}
+}
+
+function insertMoverBefore(
+	measure: Measure,
+	reference: MNode,
+	delta: number,
+): void {
+	if (delta === 0) {
+		return;
+	}
+	const mover = new MElement(delta > 0 ? "forward" : "backup");
+	const duration = new MElement("duration");
+	duration.append(new MText(String(Math.abs(delta))));
+	mover.append(duration);
+	measure.insertBefore(mover, reference);
+}

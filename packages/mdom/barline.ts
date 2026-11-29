@@ -4,50 +4,6 @@ import { colorOf } from "./print-style";
 import { childIndexIn, divisionsBackFrom } from "./signature";
 import { onsetOf } from "./timeline";
 
-/** A `<barline>` to write: the bar style, and any repeat or volta on it. */
-export interface BarlineSpec {
-	/** Which edge; 'right' (the MusicXML default) when omitted. */
-	location?: "left" | "right" | "middle";
-	/** `<bar-style>` (light-heavy, heavy-light, light-light, dotted, ...). */
-	barStyle?: string;
-	repeat?: { direction: "forward" | "backward"; times?: number };
-	/** The volta bracket; see {@link EndingSpec}. */
-	ending?: EndingSpec;
-}
-
-/**
- * A volta bracket edge to write. `start` opens it on the first measure's left
- * barline; `stop` (closing with a downward jog, as a first ending does) or
- * `discontinue` (no jog, as a last ending does) closes it on the last measure's
- * right barline.
- */
-export interface EndingSpec {
-	type: "start" | "stop" | "discontinue";
-	/**
-	 * Which times through the ending plays: a list of passes (`[1, 2]`), or
-	 * MusicXML's raw spelling (`'1, 2'`, or blanks for an ending whose passes are
-	 * unknown).
-	 */
-	number: number[] | string;
-	/** What is printed in the bracket when it differs from the numbers (`'1.-3.'`). */
-	text?: string;
-}
-
-/** A volta bracket edge as read: the raw `number`, the passes it lists, and its printed text. */
-export interface Ending {
-	type: "start" | "stop" | "discontinue";
-	/** MusicXML's raw list spelling (`"1,2"`); see {@link numbers} for the passes. */
-	number: string;
-	/**
-	 * The passes it plays on, ascending, parsed from {@link number}. A `1-3` range
-	 *, invalid MusicXML some exporters write anyway, expands; blanks read as
-	 * no passes.
-	 */
-	numbers: number[];
-	/** The printed text: the element's own text, or {@link number} when it has none. */
-	text: string;
-}
-
 /**
  * A `<barline>` in a measure: its bar style (final, double, dotted, ...) and any
  * repeat marker. MusicXML attaches it to the measure edge named by
@@ -85,11 +41,19 @@ export class Barline extends MElement {
 		}
 		const number = ending.getAttribute("number") ?? "";
 		const text = ending.text?.trim() ?? "";
+		const rawSystem = ending.getAttribute("system");
+		const system: EndingSystem | null =
+			rawSystem === "only-top" ||
+			rawSystem === "also-top" ||
+			rawSystem === "none"
+				? rawSystem
+				: null;
 		return {
 			type: ending.getAttribute("type") as Ending["type"],
 			number,
 			numbers: endingPasses(number),
 			text: text === "" ? number : text,
+			system,
 		};
 	}
 
@@ -101,6 +65,16 @@ export class Barline extends MElement {
 	get repeatTimes(): number | null {
 		const times = this.child("repeat")?.getAttribute("times");
 		return times == null ? null : Number(times);
+	}
+
+	/**
+	 * The `after-jump` attribute of the `<repeat>` child: whether the repeat is
+	 * played again after a da capo or dal segno jump. False when it is absent,
+	 * `"no"`, or there is no `<repeat>`, the MusicXML default of skipping repeats
+	 * on the way back.
+	 */
+	get afterJump(): boolean {
+		return this.child("repeat")?.getAttribute("after-jump") === "yes";
 	}
 
 	/**
@@ -128,6 +102,62 @@ export class Barline extends MElement {
 	}
 }
 
+/** A `<barline>` to write: the bar style, and any repeat or volta on it. */
+export interface BarlineSpec {
+	/** Which edge; 'right' (the MusicXML default) when omitted. */
+	location?: "left" | "right" | "middle";
+	/** `<bar-style>` (light-heavy, heavy-light, light-light, dotted, ...). */
+	barStyle?: string;
+	repeat?: {
+		direction: "forward" | "backward";
+		times?: number;
+		/** Whether the repeat is played after a D.C. or D.S. jump; omitted writes no attribute. */
+		afterJump?: boolean;
+	};
+	/** The volta bracket; see {@link EndingSpec}. */
+	ending?: EndingSpec;
+}
+
+/** Which staves in a multi-part system display an `<ending>` (`system` attribute). */
+export type EndingSystem = "only-top" | "also-top" | "none";
+
+/**
+ * A volta bracket edge to write. `start` opens it on the first measure's left
+ * barline; `stop` (closing with a downward jog, as a first ending does) or
+ * `discontinue` (no jog, as a last ending does) closes it on the last measure's
+ * right barline.
+ */
+export interface EndingSpec {
+	type: "start" | "stop" | "discontinue";
+	/**
+	 * Which times through the ending plays: a list of passes (`[1, 2]`), or
+	 * MusicXML's raw spelling (`'1, 2'`, or blanks for an ending whose passes are
+	 * unknown).
+	 */
+	number: number[] | string;
+	/** What is printed in the bracket when it differs from the numbers (`'1.-3.'`). */
+	text?: string;
+	/** Which staves in a multi-part system display this ending (`system` attribute). */
+	system?: EndingSystem;
+}
+
+/** A volta bracket edge as read: the raw `number`, the passes it lists, its printed text, and system scope. */
+export interface Ending {
+	type: "start" | "stop" | "discontinue";
+	/** MusicXML's raw list spelling (`"1,2"`); see {@link numbers} for the passes. */
+	number: string;
+	/**
+	 * The passes it plays on, ascending, parsed from {@link number}. A `1-3` range
+	 *, invalid MusicXML some exporters write anyway, expands; blanks read as
+	 * no passes.
+	 */
+	numbers: number[];
+	/** The printed text: the element's own text, or {@link number} when it has none. */
+	text: string;
+	/** The `system` attribute (`"only-top" | "also-top" | "none"`); null when unstated. */
+	system: EndingSystem | null;
+}
+
 /** Build a detached `<barline>` from a spec, children in schema order. */
 export function buildBarline(spec: BarlineSpec): Barline {
 	const barline = new Barline();
@@ -145,6 +175,9 @@ export function buildBarline(spec: BarlineSpec): Barline {
 		repeat.setAttribute("direction", spec.repeat.direction);
 		if (spec.repeat.times != null) {
 			repeat.setAttribute("times", String(spec.repeat.times));
+		}
+		if (spec.repeat.afterJump != null) {
+			repeat.setAttribute("after-jump", spec.repeat.afterJump ? "yes" : "no");
 		}
 		barline.append(repeat);
 	}
@@ -172,6 +205,9 @@ export function buildEnding(spec: EndingSpec): MElement {
 	ending.setText(spec.text ?? number);
 	ending.setAttribute("number", number);
 	ending.setAttribute("type", spec.type);
+	if (spec.system != null) {
+		ending.setAttribute("system", spec.system);
+	}
 	return ending;
 }
 

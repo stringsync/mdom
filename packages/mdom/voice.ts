@@ -1,4 +1,10 @@
 import { Chord, groupChords } from "./chord";
+import {
+	ensureMeasureDivisions,
+	lcm,
+	requiredDivisionsForBeat,
+	requiredDivisionsForDuration,
+} from "./divisions";
 import { MElement } from "./m-element";
 import { appendValue, type Measure } from "./measure";
 import {
@@ -10,11 +16,19 @@ import {
 	type NoteType,
 	type PitchSpec,
 	type UnpitchedNoteSpec,
-	WRITE_DIVISIONS,
 } from "./note";
 import type { Part } from "./part";
-import { removeRhythmEntry, replaceRest, resize } from "./rhythm-edits";
-import { divisionsBackFrom } from "./signature";
+import {
+	overwriteAt,
+	removeRhythmEntry,
+	replaceRest,
+	resize,
+} from "./rhythm-edits";
+import {
+	normalizeVoice,
+	type VoiceValidation,
+	validateVoice,
+} from "./rhythm-normalize";
 import { buildTimeModification } from "./time-modification";
 import { alignCursor, onsetOf } from "./timeline";
 
@@ -135,15 +149,57 @@ export class Voice {
 	}
 
 	/**
-	 * Ensure divisions exist, compute this entry's duration, and move the write
-	 * cursor to its onset (inserting `<backup>`/`<forward>`). Returns the duration.
+	 * Write a note, rest, or chord at `onset` (in quarter-note beats),
+	 * overwriting overlapping entries and trimming partial overlaps cleanly.
+	 * Returns the end beat of the written entry.
+	 */
+	overwrite(onset: number, spec: NoteSpec | DurationSpec): number;
+	overwrite(onset: number, pitches: PitchSpec[], spec: DurationSpec): number;
+	overwrite(
+		onset: number,
+		specOrPitches: NoteSpec | DurationSpec | PitchSpec[],
+		chordSpec?: DurationSpec,
+	): number {
+		return overwriteAt(
+			this,
+			onset,
+			specOrPitches,
+			chordSpec,
+			(spec, duration, pitch, isChord) =>
+				this.build(spec, duration, pitch, isChord),
+		);
+	}
+
+	/** Validate this voice's rhythmic duration, gaps, and overlaps against its time signature. */
+	validate(): VoiceValidation {
+		return validateVoice(this);
+	}
+
+	/**
+	 * Normalize this voice to a rhythmically valid bar: trim overfull content at
+	 * the barline, fill gaps, pad underfull bars, and merge rests (collapsing a
+	 * full-bar rest into `<rest measure="yes">`).
+	 */
+	normalize(): void {
+		normalizeVoice(this, (spec, duration, pitch, isChord) =>
+			this.build(spec, duration, pitch, isChord),
+		);
+	}
+
+	/**
+	 * Ensure divisions exist (rebasing the measure if needed), compute this
+	 * entry's duration, and move the write cursor to its onset. Returns duration.
 	 */
 	private open(spec: DurationSpec): number {
-		const divisions = this.divisions();
+		let factor = requiredDivisionsForDuration(spec);
+		if (spec.onset != null) {
+			factor = lcm(factor, requiredDivisionsForBeat(spec.onset));
+		}
+		const divisions = ensureMeasureDivisions(this.measure, factor);
 		const duration = durationDivisions(spec, divisions);
 		const target =
 			spec.onset != null
-				? spec.onset * divisions
+				? Math.round(spec.onset * divisions)
 				: voiceEnd(this.measure, this.id);
 		alignCursor(this.measure, target);
 		return duration;
@@ -181,19 +237,6 @@ export class Voice {
 			appendValue(note, "staff", this.staff);
 		}
 		return note;
-	}
-
-	/** Divisions in effect, or the fixed write value installed into `<attributes>`. */
-	private divisions(): number {
-		const existing = divisionsBackFrom(
-			this.measure,
-			this.measure.children.length,
-		);
-		if (existing != null) {
-			return existing;
-		}
-		this.measure.setDivisions(WRITE_DIVISIONS);
-		return WRITE_DIVISIONS;
 	}
 }
 

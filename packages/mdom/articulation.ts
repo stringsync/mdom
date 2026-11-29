@@ -49,6 +49,33 @@ export class Articulation extends MElement {
 	}
 
 	/**
+	 * Which way a `<strong-accent>` (marcato) points, its `type`; null when
+	 * unstated (MusicXML then draws it pointing up) or when this is another mark.
+	 */
+	get strongAccentType(): "up" | "down" | null {
+		if (this.tag !== "strong-accent") {
+			return null;
+		}
+		const type = this.getAttribute("type");
+		return type === "up" || type === "down" ? type : null;
+	}
+
+	/**
+	 * Set which way a `<strong-accent>` points, or remove it with null. Throws
+	 * on any other mark, which has no direction.
+	 */
+	setStrongAccentType(type: "up" | "down" | null): void {
+		if (this.tag !== "strong-accent") {
+			throw new Error(`<${this.tag}> has no strong-accent type`);
+		}
+		if (type === null) {
+			this.removeAttribute("type");
+		} else {
+			this.setAttribute("type", type);
+		}
+	}
+
+	/**
 	 * The `smufl` glyph name, which an `other-*` mark gives to say how its free
 	 * text draws; null when unset.
 	 */

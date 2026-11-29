@@ -20,14 +20,13 @@ import { Note, WRITE_DIVISIONS } from "./note";
 import { memo, stampOf } from "./read-cache";
 import { Score } from "./score";
 import {
-	ensureMetadata,
 	insertMetadata,
-	makeFormattedText,
 	type NameDisplay,
 	type NameDisplaySpec,
 	nameDisplay,
 	partMetadataOrder,
 	setMetadataText,
+	setNameDisplay,
 } from "./score-metadata";
 import {
 	appliesToStaff,
@@ -36,6 +35,7 @@ import {
 } from "./signature";
 import type { StaffTuning } from "./staff-tuning";
 import { Time } from "./time";
+import { alignCursor } from "./timeline";
 
 /** A `<part>`: a sequence of measures, keyed to a `<score-part>` by id. */
 export class Part extends MElement {
@@ -114,23 +114,12 @@ export class Part extends MElement {
 		this.setDisplay("part-abbreviation-display", spec);
 	}
 	private setDisplay(tag: string, spec: NameDisplaySpec | null): void {
-		const parent = required(scorePartOf(this), "<score-part> for part");
-		if (spec === null) {
-			parent.child(tag)?.remove();
-			return;
-		}
-		const node = ensureMetadata(parent, tag, partMetadataOrder);
-		for (const child of [...node.children]) {
-			child.remove();
-		}
-		if (spec.printObject === undefined) {
-			node.removeAttribute("print-object");
-		} else {
-			node.setAttribute("print-object", spec.printObject);
-		}
-		for (const run of spec.runs) {
-			node.append(makeFormattedText(run.kind, run));
-		}
+		setNameDisplay(
+			required(scorePartOf(this), "<score-part> for part"),
+			tag,
+			spec,
+			partMetadataOrder,
+		);
 	}
 
 	/**
@@ -340,55 +329,40 @@ export class Part extends MElement {
 
 	/**
 	 * Insert a complete measure after `measure`, with the signatures in effect at
-	 * its end and one whole-measure rest in voice 1. Ordinary consecutive numeric
+	 * its end and one whole-measure rest per staff. Ordinary consecutive numeric
 	 * measure runs are renumbered; pickup, nonnumeric, suffixed, and unset numbers
-	 * are preserved. With no time signature, the rest uses 4/4.
+	 * are preserved. With no time signature, each rest uses 4/4.
 	 */
 	insertMeasureAfter(measure: Measure): Measure {
 		const index = measureIndexIn(this, measure);
 		if (index < 0) {
 			throw new Error("mdom: measure to insert after is not in this part");
 		}
-		const divisions =
-			divisionsBackFrom(measure, measure.children.length) ?? WRITE_DIVISIONS;
-		const time = attributeBackFrom(
-			measure,
-			measure.children.length,
-			"time-at-end:1",
-			(attrs) =>
-				attrs
-					.childrenOfType(Time)
-					.find((candidate) => appliesToStaff(candidate, "1")),
-		);
-		const duration = measureRestDuration(time, divisions);
-		const numbering = numberingRuns(this);
-		const inserted = this.insertMeasureAt(index + 1);
-		carrySignaturesAfterInto(inserted, measure);
-		if (divisionsBackFrom(inserted, inserted.children.length) === null) {
-			inserted.setDivisions(divisions);
-		}
-		inserted.append(buildMeasureRest(duration));
-		renumberMeasures(this, numbering, inserted);
-		return inserted;
+		return insertCompleteMeasureAt(this, index + 1);
 	}
 
 	/**
-	 * Remove `measure`, unlinking any span endpoint outside it and preserving a
-	 * final or repeat-end right barline on the preceding measure. Ordinary
-	 * consecutive numeric runs are renumbered as after insertion. Removing the
-	 * only measure is a no-op.
+	 * Remove `measure`, unlinking any span endpoint outside it, materializing
+	 * carried signatures on the next measure when removing the first bar, and
+	 * preserving a final or repeat-end right barline on the preceding measure.
+	 * Ordinary consecutive numeric runs are renumbered as after insertion.
+	 * Removing the only measure is a no-op.
 	 */
 	removeMeasure(measure: Measure): void {
 		const index = measureIndexIn(this, measure);
 		if (index < 0) {
 			throw new Error("mdom: measure to remove is not in this part");
 		}
-		if (measuresOf(this).length === 1) {
+		const measures = measuresOf(this);
+		if (measures.length === 1) {
 			return;
 		}
 		const numbering = numberingRuns(this);
+		if (index === 0) {
+			measures[1]?.materializeSignatures();
+		}
 		unlinkCrossingSpans(measure);
-		const previous = measuresOf(this)[index - 1];
+		const previous = measures[index - 1];
 		if (previous) {
 			preserveRightBarline(measure, previous);
 		}
@@ -492,17 +466,117 @@ export function measureIndexIn(part: Part, measure: Measure): number {
 	return indexes.get(measure) ?? -1;
 }
 
-function buildMeasureRest(duration: number): Note {
+/**
+ * Insert a complete, balanced measure into `part` at `index`, carrying active
+ * signatures, seeding a whole-measure rest on every staff, and renumbering
+ * ordinary consecutive numeric runs.
+ */
+export function insertCompleteMeasureAt(part: Part, index: number): Measure {
+	const measures = measuresOf(part);
+	if (!Number.isInteger(index) || index < 0 || index > measures.length) {
+		throw new RangeError(
+			`mdom: measure index ${index} out of range 0..${measures.length}`,
+		);
+	}
+	const previous = index > 0 ? measures[index - 1] : undefined;
+	const next = measures[index];
+	const reference = previous ?? next;
+	const divisions =
+		(reference
+			? divisionsBackFrom(reference, reference.children.length)
+			: null) ?? WRITE_DIVISIONS;
+	const staveCount = Math.max(
+		1,
+		reference
+			? Math.max(reference.staveCount, part.staveCount)
+			: part.staveCount,
+	);
+	const staffDurations: Array<{ staff: string; duration: number }> = [];
+	for (let staffNumber = 1; staffNumber <= staveCount; staffNumber++) {
+		const staff = String(staffNumber);
+		const time = previous
+			? attributeBackFrom(
+					previous,
+					previous.children.length,
+					`time-at-end:${staff}`,
+					(attrs) =>
+						attrs
+							.childrenOfType(Time)
+							.find((candidate) => appliesToStaff(candidate, staff)),
+				)
+			: next
+				? next.getTime(staff)
+				: null;
+		staffDurations.push({
+			staff,
+			duration: measureRestDuration(time, divisions),
+		});
+	}
+	const numbering = numberingRuns(part);
+	const inserted = part.insertMeasureAt(index);
+	if (previous) {
+		carrySignaturesAfterInto(inserted, previous);
+	} else if (next) {
+		inserted.copySignaturesFrom(next);
+	}
+	if (divisionsBackFrom(inserted, inserted.children.length) === null) {
+		inserted.setDivisions(divisions);
+	}
+	if (staveCount === 1) {
+		inserted.append(buildMeasureRest(staffDurations[0]!.duration, "1"));
+	} else {
+		const usedVoices = new Set<string>();
+		for (let i = 0; i < staffDurations.length; i++) {
+			const { staff, duration } = staffDurations[i]!;
+			const voice = pickStaffVoice(reference, staff, i + 1, usedVoices);
+			usedVoices.add(voice);
+			if (i > 0) {
+				alignCursor(inserted, 0);
+			}
+			inserted.append(buildMeasureRest(duration, voice, staff));
+		}
+	}
+	renumberMeasures(part, numbering, inserted);
+	if (inserted.getAttribute("number") === null) {
+		inserted.setAttribute("number", String(index + 1));
+	}
+	return inserted;
+}
+
+function pickStaffVoice(
+	reference: Measure | undefined,
+	staff: string,
+	staffNumber: number,
+	usedVoices: ReadonlySet<string>,
+): string {
+	const existing = reference?.notes.find((note) => note.staff === staff)?.voice;
+	if (existing && !usedVoices.has(existing)) {
+		return existing;
+	}
+	let candidate = staffNumber;
+	while (usedVoices.has(String(candidate))) {
+		candidate++;
+	}
+	return String(candidate);
+}
+
+function buildMeasureRest(duration: number, voice = "1", staff?: string): Note {
 	const note = new Note();
 	const rest = new MElement("rest");
 	rest.setAttribute("measure", "yes");
 	note.append(rest);
 	appendValue(note, "duration", String(duration));
-	appendValue(note, "voice", "1");
+	appendValue(note, "voice", voice);
+	if (staff != null) {
+		appendValue(note, "staff", staff);
+	}
 	return note;
 }
 
-function measureRestDuration(time: Time | null, divisions: number): number {
+export function measureRestDuration(
+	time: Time | null,
+	divisions: number,
+): number {
 	if (!time) {
 		return 4 * divisions;
 	}

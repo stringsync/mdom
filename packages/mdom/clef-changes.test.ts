@@ -51,3 +51,148 @@ describe("measure, mid-measure clef changes with onsets", () => {
 		expect(measure.endBeat).toBe(4);
 	});
 });
+
+describe("measure, post-backup beat-0 opening clef", () => {
+	it("returns a post-backup beat-0 clef from getClef when the leading block omits that staff", () => {
+		const xml = `<score-partwise><part id="P1">
+      <measure number="1">
+        <attributes><divisions>4</divisions><staves>2</staves>
+          <clef number="1"><sign>G</sign><line>2</line></clef>
+        </attributes>
+        <note><pitch><step>C</step><octave>5</octave></pitch><duration>16</duration><voice>1</voice><staff>1</staff></note>
+        <backup><duration>16</duration></backup>
+        <attributes><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>16</duration><voice>2</voice><staff>2</staff></note>
+      </measure>
+      <measure number="2">
+        <note><pitch><step>D</step><octave>5</octave></pitch><duration>16</duration><voice>1</voice><staff>1</staff></note>
+        <backup><duration>16</duration></backup>
+        <attributes><clef number="2"><sign>G</sign><line>2</line></clef></attributes>
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>16</duration><voice>2</voice><staff>2</staff></note>
+      </measure>
+    </part></score-partwise>`;
+		const part = new MDOMParser().parseFromString(xml).score.getPart("P1")!;
+		const [first, second] = part.measures;
+		expect(first!.getClef("1")?.sign).toBe("G");
+		expect(first!.getClef("2")?.sign).toBe("F");
+		expect(second!.getClef("1")?.sign).toBe("G");
+		expect(second!.getClef("2")?.sign).toBe("G");
+	});
+});
+
+describe("measure, mid-measure key, time, and staff-details changes", () => {
+	const xml = `<score-partwise><part id="P1"><measure number="1">
+    <attributes><divisions>4</divisions><staves>2</staves>
+      <key><fifths>0</fifths></key>
+      <time><beats>4</beats><beat-type>4</beat-type></time>
+      <staff-details number="1"><staff-lines>5</staff-lines></staff-details>
+    </attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff></note>
+    <attributes>
+      <key><fifths>2</fifths></key>
+      <key number="2"><fifths>-1</fifths></key>
+      <time><beats>3</beats><beat-type>4</beat-type></time>
+      <time number="2"><beats>6</beats><beat-type>8</beat-type></time>
+      <staff-details number="1"><staff-lines>3</staff-lines></staff-details>
+      <staff-details><staff-size>80</staff-size></staff-details>
+    </attributes>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff></note>
+    <attributes>
+      <key><fifths>3</fifths></key>
+      <time><beats>2</beats><beat-type>4</beat-type></time>
+      <staff-details number="2"><staff-lines>1</staff-lines></staff-details>
+    </attributes>
+  </measure></part></score-partwise>`;
+	const measure = new MDOMParser()
+		.parseFromString(xml)
+		.score.getPart("P1")!
+		.getMeasure("1")!;
+
+	it("reports mid-measure keyChanges with beats, honoring staff numbers and numberless keys", () => {
+		expect(measure.getKey("1")?.fifths).toBe(0);
+		expect(
+			measure.keyChanges("1").map((change) => [change.beat, change.key.fifths]),
+		).toEqual([
+			[2, 2],
+			[4, 3],
+		]);
+		expect(
+			measure.keyChanges("2").map((change) => [change.beat, change.key.fifths]),
+		).toEqual([
+			[2, 2],
+			[2, -1],
+			[4, 3],
+		]);
+	});
+
+	it("reports mid-measure timeChanges with beats, honoring staff numbers and numberless times", () => {
+		expect(measure.getTime("1")?.beats).toBe("4");
+		expect(
+			measure
+				.timeChanges("1")
+				.map((change) => [
+					change.beat,
+					change.time.beats,
+					change.time.beatType,
+				]),
+		).toEqual([
+			[2, "3", "4"],
+			[4, "2", "4"],
+		]);
+		expect(
+			measure
+				.timeChanges("2")
+				.map((change) => [
+					change.beat,
+					change.time.beats,
+					change.time.beatType,
+				]),
+		).toEqual([
+			[2, "3", "4"],
+			[2, "6", "8"],
+			[4, "2", "4"],
+		]);
+	});
+
+	it("reports mid-measure staffDetailsChanges with beats, honoring staff numbers and numberless blocks", () => {
+		expect(measure.getStaffDetails("1")?.staffLines).toBe(5);
+		expect(
+			measure
+				.staffDetailsChanges("1")
+				.map((change) => [
+					change.beat,
+					change.staffDetails.staffLines,
+					change.staffDetails.staffSize,
+				]),
+		).toEqual([
+			[2, 3, null],
+			[2, null, 80],
+		]);
+		expect(
+			measure
+				.staffDetailsChanges("2")
+				.map((change) => [
+					change.beat,
+					change.staffDetails.staffLines,
+					change.staffDetails.staffSize,
+				]),
+		).toEqual([
+			[2, null, 80],
+			[4, 1, null],
+		]);
+	});
+
+	it("returns empty arrays for measures with no notes", () => {
+		const empty = new MDOMParser()
+			.parseFromString(
+				`<score-partwise><part id="P1"><measure number="1">
+          <attributes><key><fifths>1</fifths></key><time><beats>3</beats><beat-type>4</beat-type></time><staff-details><staff-lines>4</staff-lines></staff-details></attributes>
+        </measure></part></score-partwise>`,
+			)
+			.score.getPart("P1")!
+			.getMeasure("1")!;
+		expect(empty.keyChanges()).toEqual([]);
+		expect(empty.timeChanges()).toEqual([]);
+		expect(empty.staffDetailsChanges()).toEqual([]);
+	});
+});

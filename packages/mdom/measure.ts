@@ -16,6 +16,7 @@ import {
 	type DirectionSpec,
 	type NavigationSpec,
 } from "./direction";
+import { ensureMeasureDivisions, requiredDivisionsForBeat } from "./divisions";
 import { FiguredBass } from "./figured-bass";
 import { buildForPart, ForPart, type ForPartSpec } from "./for-part";
 import type { Frame } from "./frame";
@@ -31,10 +32,15 @@ import {
 	type MeasureStyleSpec,
 	type StatefulMeasureStyleKind,
 } from "./measure-style";
-import { Note } from "./note";
-import { measureIndexIn, Part } from "./part";
+import { Note, WRITE_DIVISIONS } from "./note";
+import { measureIndexIn, measureRestDuration, Part } from "./part";
 import { Print } from "./print";
 import { cloneElement } from "./registry";
+import {
+	type MeasureValidation,
+	normalizeMeasure,
+	validateMeasure,
+} from "./rhythm-normalize";
 import { Score } from "./score";
 import {
 	appliesToStaff,
@@ -43,10 +49,17 @@ import {
 	divisionsBackFrom,
 } from "./signature";
 import { Sound, type SoundSpec, writeSound } from "./sound";
+import { cleanupSpansForRemoval } from "./span-cleanup";
 import { StaffDetails } from "./staff-details";
 import { StaffTuning } from "./staff-tuning";
 import { buildTime, Time, type TimeSpec } from "./time";
-import { alignCursor, contentEnd, onsetsIn } from "./timeline";
+import {
+	alignCursor,
+	contentEnd,
+	onsetOf,
+	onsetsIn,
+	rebuildMovers,
+} from "./timeline";
 import { buildTranspose, shiftsPitchClass, Transpose } from "./transpose";
 import type { TransposeSpec } from "./transpose-group";
 import { Voice } from "./voice";
@@ -64,6 +77,14 @@ export class Measure extends MElement {
 	 */
 	get number(): string {
 		return required(this.getAttribute("number"), "number on <measure>");
+	}
+
+	/**
+	 * The `text` attribute: custom printed measure label when it differs from
+	 * {@link number} (e.g. `"1a"` or `"X1"`); null when unset.
+	 */
+	override get text(): string | null {
+		return this.getAttribute("text");
 	}
 
 	/**
@@ -108,12 +129,25 @@ export class Measure extends MElement {
 	/**
 	 * The `<clef>` in effect at the start of this measure for `staff` (default
 	 * '1'): the nearest declaration at or before this measure. Clefs match their
-	 * staff exactly; a numberless key/time applies to every staff.
+	 * staff exactly; a numberless key/time applies to every staff. Also checks a
+	 * post-`<backup>` `<attributes>` landing at beat 0 when the leading block
+	 * omits `staff`, as grand-staff exports often write the lower staff's clef.
 	 */
 	getClef(staff = "1"): Clef | null {
-		return this.attributeBack(`clef:${staff}`, (attrs) =>
-			attrs.childrenOfType(Clef).find((clef) => clef.staff === staff),
-		);
+		const pick = (attrs: MElement) =>
+			attrs.childrenOfType(Clef).find((clef) => clef.staff === staff);
+		const leading = leadingAttributes(this);
+		for (let index = leading.length - 1; index >= 0; index--) {
+			const found = pick(leading[index]!);
+			if (found) {
+				return found;
+			}
+		}
+		const beatZero = this.postBackupBeatZero(pick);
+		if (beatZero) {
+			return beatZero;
+		}
+		return this.attributeBack(`clef:${staff}`, pick);
 	}
 
 	/** The `<key>` in effect at the start of this measure for `staff`. */
@@ -308,34 +342,48 @@ export class Measure extends MElement {
 	 * {@link endBeat} and engraves as the courtesy clef before the barline.
 	 */
 	clefChanges(staff = "1"): Array<{ beat: number; clef: Clef }> {
-		const children = this.children;
-		const firstNote = this.notes[0];
-		if (!firstNote) {
-			return []; // no notes: every <attributes> here is the measure's own signature
-		}
-		const changes: Array<{ beat: number; clef: Clef }> = [];
-		for (
-			let index = children.indexOf(firstNote);
-			index < children.length;
-			index++
-		) {
-			const node = children[index];
-			if (!(node instanceof MElement) || node.tag !== "attributes") {
-				continue;
-			}
-			const clefs = node
-				.childrenOfType(Clef)
-				.filter((clef) => clef.staff === staff);
-			if (clefs.length === 0) {
-				continue;
-			}
-			const beat =
-				nextNoteFrom(children, index + 1)?.measureBeat ?? this.endBeat;
-			for (const clef of clefs) {
-				changes.push({ beat, clef });
-			}
-		}
-		return changes;
+		return this.attributeChanges((attrs) =>
+			attrs.childrenOfType(Clef).filter((clef) => clef.staff === staff),
+		).map(({ beat, value }) => ({ beat, clef: value }));
+	}
+
+	/**
+	 * Mid-measure `<key>` changes for `staff` (default '1'), in order: the beat
+	 * each lands on and the key itself. A numberless `<key>` applies to every
+	 * staff. Excludes the measure's leading `<attributes>` (see {@link getKey}).
+	 */
+	keyChanges(staff = "1"): Array<{ beat: number; key: Key }> {
+		return this.attributeChanges((attrs) =>
+			attrs.childrenOfType(Key).filter((key) => appliesToStaff(key, staff)),
+		).map(({ beat, value }) => ({ beat, key: value }));
+	}
+
+	/**
+	 * Mid-measure `<time>` changes for `staff` (default '1'), in order: the beat
+	 * each lands on and the time signature itself. A numberless `<time>` applies
+	 * to every staff. Excludes the measure's leading `<attributes>` (see
+	 * {@link getTime}).
+	 */
+	timeChanges(staff = "1"): Array<{ beat: number; time: Time }> {
+		return this.attributeChanges((attrs) =>
+			attrs.childrenOfType(Time).filter((time) => appliesToStaff(time, staff)),
+		).map(({ beat, value }) => ({ beat, time: value }));
+	}
+
+	/**
+	 * Mid-measure `<staff-details>` changes for `staff` (default '1'), in order:
+	 * the beat each lands on and the details block itself. A numberless
+	 * `<staff-details>` applies to every staff. Excludes the measure's leading
+	 * `<attributes>` (see {@link getStaffDetails}).
+	 */
+	staffDetailsChanges(
+		staff = "1",
+	): Array<{ beat: number; staffDetails: StaffDetails }> {
+		return this.attributeChanges((attrs) =>
+			attrs
+				.childrenOfType(StaffDetails)
+				.filter((details) => appliesToStaff(details, staff)),
+		).map(({ beat, value }) => ({ beat, staffDetails: value }));
 	}
 
 	/**
@@ -578,10 +626,22 @@ export class Measure extends MElement {
 	/**
 	 * Append a `<direction>` at the write cursor: a tempo mark, an expression, a
 	 * dynamic. Add it before the notes it applies to, a direction carries no
-	 * `<duration>`, so it sounds wherever the cursor stands.
+	 * `<duration>`, so it sounds wherever the cursor stands. With `onset` (in
+	 * quarter-note beats) it goes at that beat instead, `<backup>`/`<forward>`
+	 * laid down to reach it.
 	 */
 	addDirection(spec: DirectionSpec): Direction {
 		const direction = buildDirection(spec);
+		if (spec.onset != null) {
+			if (!Number.isFinite(spec.onset) || spec.onset < 0) {
+				throw new RangeError(
+					`mdom: direction onset must be a non-negative finite number, got ${spec.onset}`,
+				);
+			}
+			const factor = requiredDivisionsForBeat(spec.onset);
+			const divisions = ensureMeasureDivisions(this, factor);
+			alignCursor(this, Math.round(spec.onset * divisions));
+		}
 		this.append(direction);
 		if (spec.offset) {
 			direction.setOffset(spec.offset);
@@ -626,6 +686,74 @@ export class Measure extends MElement {
 	 */
 	getOrCreateVoice(id: string, opts?: VoiceOptions): Voice {
 		return new Voice(this, id, opts?.staff ?? "1");
+	}
+
+	/**
+	 * Add a voice `id` on `staff` (default `'1'`) to this measure, seeding it
+	 * with a whole-measure rest aligned at beat 0 via `<backup>`/`<forward>` so
+	 * existing voices and directions stay in place. Idempotent: if voice `id`
+	 * already has notes in this measure, returns it without duplicating content.
+	 */
+	addVoice(id: string, staff = "1"): Voice {
+		const existing = this.notes.find((note) => note.voice === id);
+		if (existing) {
+			return new Voice(this, id, existing.staff);
+		}
+		const divisions =
+			divisionsBackFrom(this, this.children.length) ?? WRITE_DIVISIONS;
+		if (divisionsBackFrom(this, this.children.length) === null) {
+			this.setDivisions(divisions);
+		}
+		const duration = measureRestDuration(this.getTime(staff), divisions);
+		const targetOnsets = onsetsIn(this);
+		const rest = new Note();
+		const restChild = new MElement("rest");
+		restChild.setAttribute("measure", "yes");
+		rest.append(restChild);
+		appendValue(rest, "duration", String(duration));
+		appendValue(rest, "voice", id);
+		if (staff !== "1" || this.staveCount > 1) {
+			appendValue(rest, "staff", staff);
+		}
+		const trailingBarline = firstTrailingRightBarline(this);
+		this.insertBefore(rest, trailingBarline);
+		targetOnsets.set(rest, 0);
+		rebuildMovers(this, targetOnsets);
+		return new Voice(this, id, staff);
+	}
+
+	/**
+	 * Remove every note belonging to voice `id` in this measure, cleaning up
+	 * crossing beams, ties, slurs, and tuplets, and rebuilding `<backup>` /
+	 * `<forward>` movers so remaining voices and directions keep their onsets.
+	 * No-op when voice `id` has no notes in this measure.
+	 */
+	removeVoice(id: string): void {
+		const voiceNotes = this.notes.filter((note) => note.voice === id);
+		if (voiceNotes.length === 0) {
+			return;
+		}
+		const targetOnsets = onsetsIn(this);
+		const staff = voiceNotes[0]!.staff;
+		cleanupSpansForRemoval(new Voice(this, id, staff), voiceNotes);
+		for (const note of voiceNotes) {
+			note.remove();
+		}
+		rebuildMovers(this, targetOnsets);
+	}
+
+	/** Validate every voice in this measure against its time signature. */
+	validate(): MeasureValidation {
+		return validateMeasure(this);
+	}
+
+	/**
+	 * Normalize every voice in this measure (or populate a whole-measure rest
+	 * when empty): trims overfull content at the barline, fills gaps, pads
+	 * underfull bars, and merges rests cleanly.
+	 */
+	normalize(): void {
+		normalizeMeasure(this);
 	}
 
 	/**
@@ -832,6 +960,78 @@ export class Measure extends MElement {
 		const attrs = new MElement("attributes");
 		this.append(attrs);
 		return attrs;
+	}
+
+	/**
+	 * Collect mid-measure `<attributes>` children matching `pick`, paired with
+	 * the beat each lands on. Leading `<attributes>` (before the first note) are
+	 * excluded.
+	 */
+	private attributeChanges<T>(
+		pick: (attrs: MElement) => T[],
+	): Array<{ beat: number; value: T }> {
+		const children = this.children;
+		const firstNote = this.notes[0];
+		if (!firstNote) {
+			return []; // no notes: every <attributes> here is the measure's own signature
+		}
+		const changes: Array<{ beat: number; value: T }> = [];
+		for (
+			let index = children.indexOf(firstNote);
+			index < children.length;
+			index++
+		) {
+			const node = children[index];
+			if (!(node instanceof MElement) || node.tag !== "attributes") {
+				continue;
+			}
+			const matches = pick(node);
+			if (matches.length === 0) {
+				continue;
+			}
+			const divisions = divisionsBackFrom(this, index + 1);
+			const onset = onsetOf(this, node);
+			const beat =
+				divisions != null && divisions !== 0 && onset != null
+					? onset / divisions
+					: (nextNoteFrom(children, index + 1)?.measureBeat ?? this.endBeat);
+			for (const value of matches) {
+				changes.push({ beat, value });
+			}
+		}
+		return changes;
+	}
+
+	/**
+	 * First match in a post-first-note `<attributes>` block whose timeline onset
+	 * is 0 (reached via `<backup>`), or null when none matches.
+	 */
+	private postBackupBeatZero<T>(
+		pick: (attrs: MElement) => T | null | undefined,
+	): T | null {
+		const children = this.children;
+		const firstNote = this.notes[0];
+		if (!firstNote) {
+			return null;
+		}
+		for (
+			let index = children.indexOf(firstNote);
+			index < children.length;
+			index++
+		) {
+			const node = children[index];
+			if (!(node instanceof MElement) || node.tag !== "attributes") {
+				continue;
+			}
+			if (onsetOf(this, node) !== 0) {
+				continue;
+			}
+			const found = pick(node);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -1133,6 +1333,22 @@ function sortAttributeChildren(block: MElement): void {
 	for (const { node } of ranked) {
 		block.append(node);
 	}
+}
+
+function firstTrailingRightBarline(measure: Measure): MElement | null {
+	let anchor: MElement | null = null;
+	for (let index = measure.children.length - 1; index >= 0; index--) {
+		const node = measure.children[index];
+		if (!(node instanceof MElement)) {
+			continue;
+		}
+		if (node.tag === "barline" && node.getAttribute("location") !== "left") {
+			anchor = node;
+		} else {
+			break;
+		}
+	}
+	return anchor;
 }
 
 interface VoiceOptions {

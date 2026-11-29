@@ -1,7 +1,13 @@
 import { MElement } from "./m-element";
 import { required } from "./m-node";
 import { PageLayout } from "./page-layout";
-import { insertMetadata } from "./score-metadata";
+import {
+	insertMetadata,
+	type NameDisplay,
+	type NameDisplaySpec,
+	nameDisplay,
+	setNameDisplay,
+} from "./score-metadata";
 import {
 	getOrCreateStaffLayoutIn,
 	StaffLayout,
@@ -44,9 +50,9 @@ export interface MeasureNumberingSpec {
  * A `<print>`: layout instructions for the measure it leads. Carries the
  * system/page break flags, the page number and blank pages of a new page,
  * `<page-layout>`, `<system-layout>` and per-staff `<staff-layout>` overrides
- * for the page and system starting here, and `<measure-numbering>`. Other
- * layout children (measure-layout, part-name-display) are left as plain
- * elements and still round-trip. Writers keep the schema's child order.
+ * for the page and system starting here, `<measure-layout>`'s measure
+ * distance, `<measure-numbering>`, and the part name and abbreviation shown
+ * from here on. Writers keep the schema's child order.
  */
 export class Print extends MElement {
 	constructor() {
@@ -198,6 +204,70 @@ export class Print extends MElement {
 				node.setAttribute(name, String(value));
 			}
 		}
+	}
+
+	/**
+	 * `<measure-layout><measure-distance>`: the horizontal gap, in tenths, from
+	 * the previous measure to this one; null when unset.
+	 */
+	get measureDistance(): number | null {
+		const text = this.child("measure-layout")?.child("measure-distance")?.text;
+		if (text == null || text.trim() === "") {
+			return null;
+		}
+		const value = Number(text);
+		return Number.isFinite(value) ? value : null;
+	}
+
+	/**
+	 * Set the gap before this measure in tenths, or remove it with null (which
+	 * drops an emptied `<measure-layout>`).
+	 */
+	setMeasureDistance(tenths: number | null): void {
+		let layout = this.child("measure-layout");
+		if (tenths === null) {
+			layout?.child("measure-distance")?.remove();
+			if (layout && layout.childrenOfType(MElement).length === 0) {
+				layout.remove();
+			}
+			return;
+		}
+		if (!Number.isFinite(tenths)) {
+			throw new Error("Measure distance must be a finite number of tenths");
+		}
+		if (!layout) {
+			layout = new MElement("measure-layout");
+			insertMetadata(this, layout, ORDER);
+		}
+		let distance = layout.child("measure-distance");
+		if (!distance) {
+			distance = new MElement("measure-distance");
+			layout.append(distance);
+		}
+		distance.setText(String(tenths));
+	}
+
+	/**
+	 * The `<part-name-display>` that changes how the part's name prints from
+	 * here on; null when unset (the `<score-part>`'s display still applies).
+	 */
+	get partNameDisplay(): NameDisplay | null {
+		return nameDisplay(this.child("part-name-display"));
+	}
+
+	/** Replace the part name display starting here, or remove it with null. */
+	setPartNameDisplay(spec: NameDisplaySpec | null): void {
+		setNameDisplay(this, "part-name-display", spec, ORDER);
+	}
+
+	/** The `<part-abbreviation-display>` from here on, like {@link partNameDisplay}. */
+	get partAbbreviationDisplay(): NameDisplay | null {
+		return nameDisplay(this.child("part-abbreviation-display"));
+	}
+
+	/** Replace the part abbreviation display starting here, or remove it with null. */
+	setPartAbbreviationDisplay(spec: NameDisplaySpec | null): void {
+		setNameDisplay(this, "part-abbreviation-display", spec, ORDER);
 	}
 
 	/** Every `<staff-layout>` override for the system starting here, in document order. */

@@ -1,5 +1,6 @@
 import { MElement } from "./m-element";
 import { required } from "./m-node";
+import type { SymbolSize } from "./note";
 import { colorOf } from "./print-style";
 
 /**
@@ -39,6 +40,29 @@ export class Accidental extends MElement {
 	 */
 	get editorial(): boolean {
 		return this.getAttribute("editorial") === "yes";
+	}
+
+	/**
+	 * The `size` the glyph is drawn at (a cue or grace-cue accidental is
+	 * smaller, a large one bigger); null when unstated, which means full.
+	 */
+	get size(): SymbolSize | null {
+		const size = this.getAttribute("size");
+		return size === "full" ||
+			size === "cue" ||
+			size === "grace-cue" ||
+			size === "large"
+			? size
+			: null;
+	}
+
+	/** Set the drawn `size`, or remove it with null. */
+	setSize(size: SymbolSize | null): void {
+		if (size === null) {
+			this.removeAttribute("size");
+		} else {
+			this.setAttribute("size", size);
+		}
 	}
 
 	/** The normalized `color`; null when unset. */

@@ -165,6 +165,123 @@ export class Direction extends MElement {
 		return this.child("staff")?.text ?? "1";
 	}
 
+	/** Set or clear the `<staff>` child in schema order; null removes it. */
+	setStaff(staff: string | null): void {
+		const existing = this.child("staff");
+		if (staff === null) {
+			existing?.remove();
+			return;
+		}
+		if (existing) {
+			existing.setText(staff);
+			return;
+		}
+		const node = new MElement("staff");
+		node.setText(staff);
+		this.insertBefore(
+			node,
+			this.children.find(
+				(child): child is MElement =>
+					child instanceof MElement && AFTER_STAFF.has(child.tag),
+			) ?? null,
+		);
+	}
+
+	/** The `<voice>` this direction applies to, or null when unscoped. */
+	get voice(): string | null {
+		return this.child("voice")?.text ?? null;
+	}
+
+	/** Set or clear the `<voice>` child in schema order; null removes it. */
+	setVoice(voice: string | null): void {
+		const existing = this.child("voice");
+		if (voice === null) {
+			existing?.remove();
+			return;
+		}
+		if (existing) {
+			existing.setText(voice);
+			return;
+		}
+		const node = new MElement("voice");
+		node.setText(voice);
+		this.insertBefore(
+			node,
+			this.children.find(
+				(child): child is MElement =>
+					child instanceof MElement && AFTER_VOICE.has(child.tag),
+			) ?? null,
+		);
+	}
+
+	/**
+	 * Replace the `<dynamics>` inside this direction's `<direction-type>` blocks,
+	 * or remove them with `null` (or an empty list). Preserves other direction
+	 * contents and schema order.
+	 */
+	setDynamics(dynamics: string | string[] | null): void {
+		const marks =
+			dynamics == null
+				? []
+				: typeof dynamics === "string"
+					? [dynamics]
+					: dynamics;
+		this.replaceDirectionTypeContent(
+			Dynamics,
+			marks.length > 0 ? buildDynamics(marks) : null,
+		);
+	}
+
+	/**
+	 * Replace the `<words>` inside this direction's `<direction-type>` blocks, or
+	 * remove them with `null`. Preserves other direction contents and schema order.
+	 */
+	setWords(words: string | WordsSpec | null): void {
+		this.replaceDirectionTypeContent(
+			Words,
+			words == null ? null : buildWords(words),
+		);
+	}
+
+	/**
+	 * Replace the `<metronome>` inside this direction's `<direction-type>` blocks,
+	 * or remove it with `null`. Preserves other direction contents and schema order.
+	 */
+	setMetronome(spec: MetronomeSpec | null): void {
+		this.replaceDirectionTypeContent(
+			Metronome,
+			spec == null ? null : buildMetronome(spec),
+		);
+	}
+
+	/**
+	 * Set or clear the `<sound tempo="...">` playback tempo (in quarter notes per
+	 * minute) on this direction. Removes `<sound>` when clearing leaves it empty.
+	 */
+	setTempo(tempo: number | null): void {
+		const existing = this.sound;
+		if (tempo === null) {
+			if (!existing) {
+				return;
+			}
+			existing.removeAttribute("tempo");
+			if (
+				Object.keys(existing.attributes).length === 0 &&
+				existing.children.length === 0
+			) {
+				existing.remove();
+			}
+			return;
+		}
+		if (existing) {
+			existing.setAttribute("tempo", String(tempo));
+			return;
+		}
+		const sound = new Sound();
+		sound.setAttribute("tempo", String(tempo));
+		this.insertBefore(sound, this.child("listening"));
+	}
+
 	/** `placement`; null when unstated (the default is the renderer's choice). */
 	get placement(): "above" | "below" | null {
 		return placementOf(this);
@@ -277,6 +394,50 @@ export class Direction extends MElement {
 			directionType.childrenOfType(MElement),
 		);
 	}
+
+	/**
+	 * Replace all `<direction-type>` children matching `Type` with `replacement`
+	 * (when non-null), keeping its position in `<direction-type>` order and
+	 * pruning any `<direction-type>` blocks emptied by removal.
+	 */
+	private replaceDirectionTypeContent<T extends MElement>(
+		Type: new (...args: never[]) => T,
+		replacement: T | null,
+	): void {
+		let anchor: MElement | null = null;
+		for (const block of [...this.childrenNamed("direction-type")]) {
+			const matches = block.childrenOfType(Type);
+			if (matches.length === 0) {
+				continue;
+			}
+			if (replacement !== null && anchor === null) {
+				const first = matches[0]!;
+				block.replaceChild(first, replacement);
+				for (const extra of matches.slice(1)) {
+					extra.remove();
+				}
+				anchor = block;
+				continue;
+			}
+			for (const match of matches) {
+				match.remove();
+			}
+			if (block.children.length === 0) {
+				block.remove();
+			}
+		}
+		if (replacement !== null && anchor === null) {
+			const block = new MElement("direction-type");
+			block.append(replacement);
+			this.insertBefore(
+				block,
+				this.children.find(
+					(child): child is MElement =>
+						child instanceof MElement && AFTER_DIRECTION_TYPE.has(child.tag),
+				) ?? null,
+			);
+		}
+	}
 }
 
 /** Build a detached `<direction>` from a spec, children in schema order. */
@@ -298,35 +459,12 @@ export function buildDirection(spec: DirectionSpec): Direction {
 		directionType(direction).append(new MElement("coda"));
 	}
 	if (spec.words != null) {
-		const words =
-			typeof spec.words === "string" ? { text: spec.words } : spec.words;
-		const element = new Words();
-		element.setText(words.text);
-		if (words.fontStyle != null) {
-			element.setAttribute("font-style", words.fontStyle);
-		}
-		if (words.fontWeight != null) {
-			element.setAttribute("font-weight", words.fontWeight);
-		}
-		if (words.fontFamily != null) {
-			element.setAttribute("font-family", words.fontFamily);
-		}
-		if (words.fontSize != null) {
-			element.setAttribute("font-size", String(words.fontSize));
-		}
-		element.setJustify(words.justify ?? null);
-		element.setHalign(words.halign ?? null);
-		element.setValign(words.valign ?? null);
-		directionType(direction).append(element);
+		directionType(direction).append(buildWords(spec.words));
 	}
 	if (spec.dynamics != null) {
-		const dynamics = new Dynamics();
-		for (const mark of typeof spec.dynamics === "string"
-			? [spec.dynamics]
-			: spec.dynamics) {
-			dynamics.append(new MElement(mark));
-		}
-		directionType(direction).append(dynamics);
+		const marks =
+			typeof spec.dynamics === "string" ? [spec.dynamics] : spec.dynamics;
+		directionType(direction).append(buildDynamics(marks));
 	}
 	if (spec.otherDirection != null) {
 		const other =
@@ -349,6 +487,9 @@ export function buildDirection(spec: DirectionSpec): Direction {
 		throw new Error(
 			"mdom: a <direction> needs at least one of metronome, segno, coda, words, dynamics or otherDirection",
 		);
+	}
+	if (spec.voice != null) {
+		appendValue(direction, "voice", spec.voice);
 	}
 	if (spec.staff != null) {
 		appendValue(direction, "staff", spec.staff);
@@ -430,6 +571,47 @@ function directionType(direction: Direction): MElement {
 	return block;
 }
 
+function buildWords(spec: string | WordsSpec): Words {
+	const words = typeof spec === "string" ? { text: spec } : spec;
+	const element = new Words();
+	element.setText(words.text);
+	if (words.fontStyle != null) {
+		element.setAttribute("font-style", words.fontStyle);
+	}
+	if (words.fontWeight != null) {
+		element.setAttribute("font-weight", words.fontWeight);
+	}
+	if (words.fontFamily != null) {
+		element.setAttribute("font-family", words.fontFamily);
+	}
+	if (words.fontSize != null) {
+		element.setAttribute("font-size", String(words.fontSize));
+	}
+	element.setJustify(words.justify ?? null);
+	element.setHalign(words.halign ?? null);
+	element.setValign(words.valign ?? null);
+	return element;
+}
+
+function buildDynamics(marks: readonly string[]): Dynamics {
+	const dynamics = new Dynamics();
+	for (const mark of marks) {
+		dynamics.append(new MElement(mark));
+	}
+	return dynamics;
+}
+
+/** `<direction>` children that follow `<direction-type>`. */
+const AFTER_DIRECTION_TYPE = new Set([
+	"offset",
+	"footnote",
+	"level",
+	"voice",
+	"staff",
+	"sound",
+	"listening",
+]);
+
 /** `<direction>` children that follow `<offset>`. */
 const AFTER_OFFSET = new Set([
 	"footnote",
@@ -439,6 +621,12 @@ const AFTER_OFFSET = new Set([
 	"sound",
 	"listening",
 ]);
+
+/** `<direction>` children that follow `<voice>`. */
+const AFTER_VOICE = new Set(["staff", "sound", "listening"]);
+
+/** `<direction>` children that follow `<staff>`. */
+const AFTER_STAFF = new Set(["sound", "listening"]);
 
 /** A `<words>` to write: the text, and the font it is measured and drawn in. */
 export interface WordsSpec {
@@ -483,6 +671,9 @@ export interface DirectionSpec {
 	sound?: SoundSpec;
 	placement?: "above" | "below";
 	staff?: string;
+	voice?: string;
+	/** Where in the measure, in quarter-note beats; the write cursor when omitted. */
+	onset?: number;
 	/**
 	 * Print it where the system's first-measure attributes go, `directive="yes"`,
 	 * as a tempo or style heading is, rather than over the note it starts at.

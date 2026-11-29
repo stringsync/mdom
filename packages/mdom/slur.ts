@@ -136,6 +136,30 @@ export class Slur extends MElement {
 		return new Spanner(this.spec()).membersOf(this);
 	}
 
+	/**
+	 * Remove this slur: detach every marker in its span (`start`, any `continue`,
+	 * and `stop`) so no partner is left orphaned, and prune empty `<notations>`
+	 * wrappers. An unpaired slur marker simply removes itself.
+	 */
+	unlink(): void {
+		const markers = this.members;
+		const notes = new Set<Note>();
+		for (const marker of markers) {
+			const note = marker.closest(Note);
+			if (note) {
+				notes.add(note);
+			}
+			marker.remove();
+		}
+		for (const note of notes) {
+			for (const notations of note.childrenNamed("notations")) {
+				if (notations.children.length === 0) {
+					notations.remove();
+				}
+			}
+		}
+	}
+
 	/** Onset of this marker's note within its measure, in beats. */
 	get measureBeat(): number | null {
 		return this.note.measureBeat;

@@ -14,6 +14,7 @@ export {
 	type BarlineSpec,
 	type Ending,
 	type EndingSpec,
+	type EndingSystem,
 } from "./barline";
 export {
 	Beam,
@@ -107,7 +108,11 @@ export {
 export { MDocument } from "./m-document";
 export { MDOMParser } from "./m-dom-parser";
 export { MElement } from "./m-element";
-export type { MHistory, MHistoryChange } from "./m-history";
+export type {
+	MHistory,
+	MHistoryAffectedMeasure,
+	MHistoryChange,
+} from "./m-history";
 export { MNode } from "./m-node";
 export { MText } from "./m-text";
 export { Measure } from "./measure";
@@ -124,11 +129,13 @@ export { MetronomeNote, type MetronomeNoteSpec } from "./metronome-note";
 export { MusicXMLSerializer } from "./music-xml-serializer";
 export { MXLSerializer } from "./mxl-serializer";
 export {
+	type AccidentalOptions,
 	type FermataShape,
 	Note,
 	type NoteheadValue,
 	type NotePerformance,
 	type NotePerformanceSpec,
+	type SetVoiceOptions,
 	type SymbolSize,
 } from "./note";
 export { OctaveShift, type Ottava } from "./octave-shift";
@@ -163,6 +170,11 @@ export type {
 } from "./print-style";
 export { PullOff } from "./pull-off";
 export { Rehearsal } from "./rehearsal";
+export type {
+	MeasureValidation,
+	RhythmStatus,
+	VoiceValidation,
+} from "./rhythm-normalize";
 export { Scaling } from "./scaling";
 export { Score } from "./score";
 export type {

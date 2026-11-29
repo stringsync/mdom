@@ -1,3 +1,4 @@
+import type { MElement } from "./m-element";
 import type { MNode } from "./m-node";
 
 /**
@@ -229,6 +230,53 @@ export class MMutation {
 			}
 		}
 		return false;
+	}
+
+	/** Effective mutated fields (where `before` differs from `after`), per node. */
+	effectiveChanges(): Array<{
+		readonly node: MNode;
+		readonly fields: readonly string[];
+	}> {
+		const entries: Array<{
+			readonly node: MNode;
+			readonly fields: readonly string[];
+		}> = [];
+		for (const [node, fields] of this.changes) {
+			const changed: string[] = [];
+			for (const [field, change] of fields) {
+				if (!equal(change.before, change.after)) {
+					changed.push(field);
+				}
+			}
+			if (changed.length > 0) {
+				entries.push({ node, fields: changed });
+			}
+		}
+		return entries;
+	}
+
+	/** Whether `field` on `node` has a net change in this mutation. */
+	hasFieldChange(node: MNode, field: string): boolean {
+		const change = this.changes.get(node)?.get(field);
+		return change !== undefined && !equal(change.before, change.after);
+	}
+
+	/** `node.parent` as it stood before this mutation ran. */
+	beforeParent(node: MNode): MElement | null {
+		const change = this.changes.get(node)?.get("parent");
+		return change ? (change.before as MElement | null) : node.parent;
+	}
+
+	/** `element.children` as they stood before this mutation ran. */
+	beforeChildren(element: MElement): readonly MNode[] {
+		const change = this.changes.get(element)?.get("children");
+		return change ? (change.before as readonly MNode[]) : element.children;
+	}
+
+	/** Flat `[key, value, ...]` attribute pairs before this mutation, or null if unchanged. */
+	beforeAttributes(element: MElement): readonly string[] | null {
+		const change = this.changes.get(element)?.get("attributes");
+		return change ? (change.before as readonly string[]) : null;
 	}
 
 	restore(side: "before" | "after"): void {

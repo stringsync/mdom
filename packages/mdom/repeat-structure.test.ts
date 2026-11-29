@@ -29,13 +29,26 @@ describe("volta endings", () => {
 			number: "1",
 			numbers: [1],
 			text: "1",
+			system: null,
 		});
 		expect(close!.repeat).toBe("backward");
 		expect(close!.ending?.type).toBe("stop");
 		expect(second!.children.indexOf(open!)).toBe(0);
 		expect(third!.barlines.map((barline) => barline.ending)).toEqual([
-			{ type: "start", number: "2,3", numbers: [2, 3], text: "2.-3." },
-			{ type: "discontinue", number: "2,3", numbers: [2, 3], text: "2,3" },
+			{
+				type: "start",
+				number: "2,3",
+				numbers: [2, 3],
+				text: "2.-3.",
+				system: null,
+			},
+			{
+				type: "discontinue",
+				number: "2,3",
+				numbers: [2, 3],
+				text: "2,3",
+				system: null,
+			},
 		]);
 		expect(schemaErrors(doc)).toEqual([]);
 
@@ -100,9 +113,38 @@ describe("volta endings", () => {
 			)
 			.score.getPart("P1")!.measures[0]!;
 		expect(measure.barlines.map((barline) => barline.ending)).toEqual([
-			{ type: "start", number: "1, 2, 3", numbers: [1, 2, 3], text: "1, 2, 3" },
-			{ type: "start", number: "1-3", numbers: [1, 2, 3], text: "1.-3." },
+			{
+				type: "start",
+				number: "1, 2, 3",
+				numbers: [1, 2, 3],
+				text: "1, 2, 3",
+				system: null,
+			},
+			{
+				type: "start",
+				number: "1-3",
+				numbers: [1, 2, 3],
+				text: "1.-3.",
+				system: null,
+			},
 		]);
+	});
+
+	it("writes and round-trips ending system scope", () => {
+		const { doc, part } = build(1);
+		const measure = part.measures[0]!;
+		measure.addEnding({
+			type: "start",
+			number: [1],
+			system: "only-top",
+		});
+		fill(measure);
+		measure.addEnding({ type: "stop", number: [1] });
+
+		expect(measure.barlines[0]!.ending?.system).toBe("only-top");
+		expect(schemaErrors(doc)).toEqual([]);
+		const reread = roundTrip(doc).score.getPart("P1")!.measures[0]!;
+		expect(reread.barlines[0]!.ending?.system).toBe("only-top");
 	});
 });
 

@@ -206,6 +206,33 @@ export function makeFormattedText(
 	}
 	return node;
 }
+/**
+ * Replace `tag`'s name display under `parent` with `spec`, or remove it with
+ * null, keeping `order`.
+ */
+export function setNameDisplay(
+	parent: MElement,
+	tag: string,
+	spec: NameDisplaySpec | null,
+	order: readonly string[],
+): void {
+	if (spec === null) {
+		parent.child(tag)?.remove();
+		return;
+	}
+	const node = ensureMetadata(parent, tag, order);
+	for (const child of [...node.children]) {
+		child.remove();
+	}
+	if (spec.printObject === undefined) {
+		node.removeAttribute("print-object");
+	} else {
+		node.setAttribute("print-object", spec.printObject);
+	}
+	for (const run of spec.runs) {
+		node.append(makeFormattedText(run.kind, run));
+	}
+}
 export function nameDisplay(node: MElement | null): NameDisplay | null {
 	if (!node) {
 		return null;

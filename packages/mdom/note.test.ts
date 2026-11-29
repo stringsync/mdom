@@ -24,7 +24,26 @@ describe("Note", () => {
 	it("reads a rest as a note with no pitch", () => {
 		const rest = notes[1];
 		expect(rest?.isRest).toBe(true);
+		expect(rest?.isMeasureRest).toBe(false);
 		expect(rest?.pitch).toBeNull();
+	});
+
+	it('distinguishes whole-measure rests (<rest measure="yes">) from ordinary rests and notes', () => {
+		const xml = `<score-partwise><part id="P1"><measure number="1">
+      <note><rest measure="yes"/><duration>16</duration></note>
+      <note><rest measure="no"/><duration>4</duration></note>
+      <note><rest/><duration>4</duration></note>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>
+    </measure></part></score-partwise>`;
+		const [wholeMeasure, explicitNo, plainRest, pitched] = new MDOMParser()
+			.parseFromString(xml)
+			.score.getPart("P1")!
+			.getMeasure("1")!.notes;
+		expect(wholeMeasure!.isRest).toBe(true);
+		expect(wholeMeasure!.isMeasureRest).toBe(true);
+		expect(explicitNo!.isMeasureRest).toBe(false);
+		expect(plainRest!.isMeasureRest).toBe(false);
+		expect(pitched!.isMeasureRest).toBe(false);
 	});
 
 	it("reads articulations, stem, and time-modification (absent → [] / null)", () => {

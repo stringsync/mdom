@@ -49,6 +49,7 @@ import {
 } from "./signature";
 import { Slide } from "./slide";
 import { Slur } from "./slur";
+import { cleanupBeams } from "./span-cleanup";
 import { allocateSpanNumber } from "./spanner-numbers";
 import {
 	type BendShape,
@@ -70,9 +71,15 @@ import {
 	validateDots,
 	validateTimeModification,
 } from "./time-modification";
-import { onsetOf, repairTimelineAfter } from "./timeline";
+import {
+	onsetOf,
+	onsetsIn,
+	rebuildMovers,
+	repairTimelineAfter,
+} from "./timeline";
 import { Transpose } from "./transpose";
 import { buildTuplet, Tuplet, type TupletSpec } from "./tuplet";
+import { Voice } from "./voice";
 import { WavyLine } from "./wavy-line";
 
 /**
@@ -88,6 +95,11 @@ export class Note extends MElement {
 	/** Whether this note is a `<rest>`. */
 	get isRest(): boolean {
 		return this.child("rest") !== null;
+	}
+
+	/** Whether this note is a whole-measure rest (`<rest measure="yes">`). */
+	get isMeasureRest(): boolean {
+		return this.child("rest")?.getAttribute("measure") === "yes";
 	}
 
 	/** The note's pitch; null for rests / unpitched notes. */
@@ -119,6 +131,31 @@ export class Note extends MElement {
 	/** The staff this note is on; '1' when omitted (single-staff parts). */
 	get staff(): string {
 		return this.child("staff")?.text ?? "1";
+	}
+
+	/**
+	 * Set or clear this note's `<staff>` child in MusicXML schema order; `null`
+	 * removes it (reverting to staff `'1'`).
+	 */
+	setStaff(staff: string | null): void {
+		const existing = this.child("staff");
+		if (staff === null) {
+			existing?.remove();
+			return;
+		}
+		if (existing) {
+			existing.setText(staff);
+			return;
+		}
+		const node = new MElement("staff");
+		node.setText(staff);
+		this.insertBefore(
+			node,
+			this.children.find(
+				(child) =>
+					child instanceof MElement && AFTER_STAFF_ON_NOTE.has(child.tag),
+			) ?? null,
+		);
 	}
 
 	/**
@@ -344,6 +381,76 @@ export class Note extends MElement {
 			return own;
 		}
 		return this.isChordMember ? (adjacentNote(this, -1)?.voice ?? "1") : "1";
+	}
+
+	/**
+	 * Reassign this note (and any `<chord/>` siblings sharing its onset) to
+	 * `voiceId`, optionally moving it to `opts.staff` as well. Preserves every
+	 * element's timeline onset in the measure via `<backup>`/`<forward>` and
+	 * cleans up any beams broken by leaving the previous voice.
+	 */
+	setVoice(voiceId: string, opts?: SetVoiceOptions): void {
+		const measure = this.closest(Measure);
+		const stack = measure ? this.chordStack() : [this];
+		const lead = stack[0]!;
+		const oldVoice = lead.voice;
+
+		if (opts?.staff !== undefined) {
+			for (const note of stack) {
+				note.setStaff(opts.staff);
+			}
+		}
+
+		if (oldVoice === voiceId) {
+			for (const note of stack) {
+				writeNoteVoice(note, voiceId);
+			}
+			return;
+		}
+
+		if (!measure) {
+			for (const note of stack) {
+				writeNoteVoice(note, voiceId);
+			}
+			return;
+		}
+
+		const targetOnsets = onsetsIn(measure);
+		const leadOnset = targetOnsets.get(lead) ?? 0;
+		const stackSet = new Set(stack);
+
+		cleanupBeams(new Voice(measure, oldVoice, lead.staff), stackSet);
+
+		for (const note of stack) {
+			writeNoteVoice(note, voiceId);
+		}
+
+		const targetVoiceNotes = measure.notes.filter(
+			(note) => !stackSet.has(note) && note.voice === voiceId,
+		);
+		let insertBeforeNode: MElement | null = null;
+		if (targetVoiceNotes.length > 0) {
+			const later = targetVoiceNotes.find(
+				(note) =>
+					!note.isChordMember && (targetOnsets.get(note) ?? 0) > leadOnset,
+			);
+			if (later) {
+				insertBeforeNode = later;
+			} else {
+				const last = targetVoiceNotes.at(-1)!;
+				const siblings = measure.children;
+				const next = siblings[siblings.indexOf(last) + 1];
+				insertBeforeNode = next instanceof MElement ? next : null;
+			}
+		} else {
+			insertBeforeNode = firstTrailingRightBarline(measure);
+		}
+
+		for (const note of stack) {
+			measure.insertBefore(note, insertBeforeNode);
+		}
+
+		rebuildMovers(measure, targetOnsets);
 	}
 
 	/** Whether this note carries `<chord/>` (stacks on the previous note's onset). */
@@ -1220,6 +1327,80 @@ export class Note extends MElement {
 	}
 
 	/**
+	 * Remove every articulation named `name` (e.g. `"staccato"`, `"accent"`)
+	 * from this note's `<notations><articulations>` blocks, pruning any empty
+	 * `<articulations>` and `<notations>` wrappers. No-op when absent.
+	 */
+	removeArticulation(name: string): void {
+		for (const notations of this.childrenNamed("notations")) {
+			for (const block of notations.childrenNamed("articulations")) {
+				for (const mark of block.childrenNamed(name)) {
+					mark.remove();
+				}
+				if (block.children.length === 0) {
+					block.remove();
+				}
+			}
+			if (notations.children.length === 0) {
+				notations.remove();
+			}
+		}
+	}
+
+	/**
+	 * Set or clear the printed `<accidental>` glyph on this note (e.g. `"sharp"`,
+	 * `"flat"`, `"natural"`, `"double-sharp"`, `"flat-flat"`), in MusicXML schema
+	 * order. Passing `null` removes `<accidental>`. Distinct from `<pitch><alter>`.
+	 */
+	setAccidental(
+		value: string | null,
+		opts: AccidentalOptions = {},
+	): Accidental | null {
+		const existing = this.childrenOfType(Accidental)[0] ?? null;
+		if (value === null) {
+			existing?.remove();
+			return null;
+		}
+		const accidental = existing ?? new Accidental();
+		accidental.setText(value);
+		if (opts.cautionary) {
+			accidental.setAttribute("cautionary", "yes");
+		} else {
+			accidental.removeAttribute("cautionary");
+		}
+		if (opts.parentheses) {
+			accidental.setAttribute("parentheses", "yes");
+		} else {
+			accidental.removeAttribute("parentheses");
+		}
+		if (opts.bracket) {
+			accidental.setAttribute("bracket", "yes");
+		} else {
+			accidental.removeAttribute("bracket");
+		}
+		if (opts.editorial) {
+			accidental.setAttribute("editorial", "yes");
+		} else {
+			accidental.removeAttribute("editorial");
+		}
+		if (opts.size !== undefined) {
+			accidental.setSize(opts.size);
+		} else {
+			accidental.removeAttribute("size");
+		}
+		if (!existing) {
+			this.insertBefore(
+				accidental,
+				this.children.find(
+					(child) =>
+						child instanceof MElement && AFTER_ACCIDENTAL.has(child.tag),
+				) ?? null,
+			);
+		}
+		return accidental;
+	}
+
+	/**
 	 * Set or clear the fermata on this note ('upright' or 'inverted'); null
 	 * removes it. `shape` writes a {@link FermataShape} other than the default
 	 * normal one. The write side of {@link fermata} and {@link fermataShape}.
@@ -1347,6 +1528,21 @@ export class Note extends MElement {
 		return start.octaveShifts[0]!;
 	}
 
+	/** All notes in the `<chord/>` stack this note belongs to (lead first). */
+	private chordStack(): Note[] {
+		const siblings = this.parent?.children ?? [];
+		const lead = this.chordLead();
+		const tail = this.chordTail();
+		const start = siblings.indexOf(lead);
+		const end = siblings.indexOf(tail);
+		if (start < 0 || end < start) {
+			return [this];
+		}
+		return siblings
+			.slice(start, end + 1)
+			.filter((node): node is Note => node instanceof Note);
+	}
+
 	/** First note of the `<chord/>` stack this note belongs to. */
 	private chordLead(): Note {
 		const siblings = this.parent?.children ?? [];
@@ -1377,6 +1573,15 @@ export class Note extends MElement {
 	 */
 	addSlur(other: Note): Slur {
 		return this.spanTo(other, Slur, (note) => note.slurs);
+	}
+
+	/**
+	 * Remove the slur between this note and `other`, detaching every marker in
+	 * its span so neither end dangles. Works in either direction and is a no-op
+	 * when they aren't slurred. The inverse of {@link addSlur}.
+	 */
+	removeSlur(other: Note): void {
+		this.slurs.find((slur) => slur.partner?.note === other)?.unlink();
 	}
 
 	/**
@@ -2150,6 +2355,79 @@ const LET_RING_TEXT = /^\s*(let[\s-]*ring|l\.\s*r\.?)\s*$/i;
 /** `<other-technical>` text read as palm mute: `P.M.`, `PM`, `palm mute(d)`. */
 const PALM_MUTE_TEXT = /^\s*(p\.?\s*m\.?|palm[\s-]*mut(e|ed|ing))\s*$/i;
 
+/** `<note>` children the schema puts after `<voice>`. */
+const AFTER_VOICE_ON_NOTE = new Set([
+	"type",
+	"dot",
+	"accidental",
+	"time-modification",
+	"stem",
+	"notehead",
+	"notehead-text",
+	"staff",
+	"beam",
+	"notations",
+	"lyric",
+	"play",
+	"listen",
+]);
+
+/** `<note>` children the schema puts after `<staff>`. */
+const AFTER_STAFF_ON_NOTE = new Set([
+	"beam",
+	"notations",
+	"lyric",
+	"play",
+	"listen",
+]);
+
+function writeNoteVoice(note: Note, voiceId: string): void {
+	const existing = note.child("voice");
+	if (existing) {
+		existing.setText(voiceId);
+		return;
+	}
+	const voice = new MElement("voice");
+	voice.setText(voiceId);
+	note.insertBefore(
+		voice,
+		note.children.find(
+			(child) =>
+				child instanceof MElement && AFTER_VOICE_ON_NOTE.has(child.tag),
+		) ?? null,
+	);
+}
+
+function firstTrailingRightBarline(measure: Measure): MElement | null {
+	let anchor: MElement | null = null;
+	for (let index = measure.children.length - 1; index >= 0; index--) {
+		const node = measure.children[index];
+		if (!(node instanceof MElement)) {
+			continue;
+		}
+		if (node.tag === "barline" && node.getAttribute("location") !== "left") {
+			anchor = node;
+		} else {
+			break;
+		}
+	}
+	return anchor;
+}
+
+/** `<note>` children the schema puts after `<accidental>`. */
+const AFTER_ACCIDENTAL = new Set([
+	"time-modification",
+	"stem",
+	"notehead",
+	"notehead-text",
+	"staff",
+	"beam",
+	"notations",
+	"lyric",
+	"play",
+	"listen",
+]);
+
 /** `<note>` children the schema puts after `<stem>`. */
 const AFTER_STEM = new Set([
 	"notehead",
@@ -2280,6 +2558,18 @@ export function buildPitch(spec: PitchSpec): Pitch {
 	}
 	appendValue(pitch, "octave", String(spec.octave));
 	return pitch;
+}
+
+export interface SetVoiceOptions {
+	staff?: string | null;
+}
+
+export interface AccidentalOptions {
+	cautionary?: boolean;
+	parentheses?: boolean;
+	bracket?: boolean;
+	editorial?: boolean;
+	size?: SymbolSize | null;
 }
 
 interface ArticulationOptions {

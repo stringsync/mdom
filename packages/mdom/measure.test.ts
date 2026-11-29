@@ -15,6 +15,14 @@ describe("Measure", () => {
 		expect(() => new Measure().number).toThrow("number on <measure>");
 	});
 
+	it("exposes its text attribute, null when unset", () => {
+		const measure = new Measure();
+		measure.setAttribute("number", "1");
+		expect(measure.text).toBeNull();
+		measure.setAttribute("text", "1a");
+		expect(measure.text).toBe("1a");
+	});
+
 	it("gets and sets width", () => {
 		const measure = new Measure();
 		expect(measure.width).toBeNull();

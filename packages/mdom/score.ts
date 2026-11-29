@@ -7,9 +7,9 @@ import {
 import { ForPart } from "./for-part";
 import { type ImportPartOptions, importPart } from "./import-part";
 import { descendants, MElement } from "./m-element";
-import { appendValue } from "./measure";
+import { appendValue, type Measure } from "./measure";
 import { PageLayout } from "./page-layout";
-import { Part } from "./part";
+import { insertCompleteMeasureAt, Part } from "./part";
 import { type PartGroupSpan, partGroupsOf } from "./part-group";
 import { Scaling } from "./scaling";
 import {
@@ -701,6 +701,79 @@ export class Score extends MElement {
 	 */
 	importPart(part: Part, opts?: ImportPartOptions): Part {
 		return importPart(this, part, opts);
+	}
+
+	/**
+	 * Insert a synchronized complete measure at `index` across every part and
+	 * every staff: carries active signatures, fills each staff with a
+	 * whole-measure rest, and renumbers ordinary consecutive numeric runs.
+	 * Returns the inserted measures in part order.
+	 */
+	insertMeasureAt(index: number): Measure[] {
+		const parts = this.parts;
+		for (const part of parts) {
+			if (
+				!Number.isInteger(index) ||
+				index < 0 ||
+				index > part.measures.length
+			) {
+				throw new RangeError(
+					`mdom: measure index ${index} out of range 0..${part.measures.length} for part "${part.id}"`,
+				);
+			}
+		}
+		return parts.map((part) => insertCompleteMeasureAt(part, index));
+	}
+
+	/**
+	 * Insert a synchronized complete measure immediately after `index` across
+	 * every part and every staff. Returns the inserted measures in part order.
+	 */
+	insertMeasureAfter(index: number): Measure[] {
+		const parts = this.parts;
+		for (const part of parts) {
+			if (
+				!Number.isInteger(index) ||
+				index < 0 ||
+				index >= part.measures.length
+			) {
+				throw new RangeError(
+					`mdom: measure index ${index} out of range 0..${part.measures.length - 1} for part "${part.id}"`,
+				);
+			}
+		}
+		return this.insertMeasureAt(index + 1);
+	}
+
+	/**
+	 * Remove the measure at `index` from every part, keeping all parts
+	 * synchronized, unlinking crossing spans, preserving final/repeat-end
+	 * barlines, materializing signatures on the new bar 1 when removing index 0,
+	 * and renumbering ordinary consecutive numeric runs. Keeps at least one bar
+	 * (no-op when any part has only one measure).
+	 */
+	removeMeasure(index: number): void {
+		const parts = this.parts;
+		if (parts.length === 0) {
+			return;
+		}
+		for (const part of parts) {
+			if (
+				!Number.isInteger(index) ||
+				index < 0 ||
+				index >= part.measures.length
+			) {
+				throw new RangeError(
+					`mdom: measure index ${index} out of range 0..${part.measures.length - 1} for part "${part.id}"`,
+				);
+			}
+		}
+		if (parts.some((part) => part.measures.length <= 1)) {
+			return;
+		}
+		for (const part of parts) {
+			part.removeMeasure(part.measures[index]!);
+		}
 	}
 }
 
