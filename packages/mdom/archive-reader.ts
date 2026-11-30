@@ -43,6 +43,13 @@ export class ArchiveReader {
 		);
 	}
 
+	/** Paths of every non-directory entry in the archive, in archive order. */
+	paths(): string[] {
+		return Object.values(this.zip.files)
+			.filter((entry) => !entry.dir)
+			.map((entry) => entry.name);
+	}
+
 	/** An entry decoded as UTF-8, or null when the archive has no such entry. */
 	async text(path: string): Promise<string | null> {
 		const bytes = await this.bytes(path);

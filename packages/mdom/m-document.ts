@@ -1,10 +1,11 @@
+import type { MArchive } from "./m-archive";
 import { descendants, type MElement } from "./m-element";
 import { MHistory } from "./m-history";
 import { MMutation } from "./m-mutation";
 import { Score } from "./score";
 import { assertXmlDeclaration, isSafeDoctype } from "./xml-syntax";
 
-/** A parsed document: the root element plus the XML declaration and doctype. */
+/** A parsed document: the root element plus the XML declaration, doctype, and optional `.mxl` archive. */
 export class MDocument {
 	private _history: MHistory | null = null;
 	/**
@@ -16,6 +17,7 @@ export class MDocument {
 		readonly root: MElement,
 		readonly declaration: Readonly<Record<string, string>> | null = null,
 		readonly doctype: string | null = null,
+		readonly archive: MArchive | null = null,
 	) {
 		if (declaration) {
 			assertXmlDeclaration(declaration);

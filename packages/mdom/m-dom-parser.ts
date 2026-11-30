@@ -1,5 +1,10 @@
 import { xml2js } from "xml-js";
 import { type ArchiveOptions, ArchiveReader } from "./archive-reader";
+import {
+	isArchiveMetadataPath,
+	MArchive,
+	normalizeArchivePath,
+} from "./m-archive";
 import { MCData } from "./m-cdata";
 import { MDocument } from "./m-document";
 import { appendChildren, MElement } from "./m-element";
@@ -18,29 +23,15 @@ export class MDOMParser {
 	 * by moving them before the repeat, as required by MusicXML.
 	 */
 	parseFromString(xml: string): MDocument {
-		const tree = xml2js(xml, { compact: false }) as unknown as XmlNode;
-		const top = tree.elements ?? [];
-		const root = top.find((xmlNode) => xmlNode.type === "element");
-		if (!root) {
-			throw new Error("MusicXML has no root element");
-		}
-		const doctype = top
-			.find((xmlNode) => xmlNode.type === "doctype")
-			?.doctype?.trim();
-		return new MDocument(
-			build(root),
-			tree.declaration?.attributes ?? null,
-			// An internal subset is dropped rather than rejected: mdom never
-			// applies one, so the document reads the same without it.
-			doctype && isSafeDoctype(doctype) ? doctype : null,
-		);
+		return this.parseXml(xml, null);
 	}
 
 	/**
 	 * Parses a compressed `.mxl` archive into an {@link MDocument}. Reads
 	 * `META-INF/container.xml`, follows its first `<rootfile>` to the MusicXML
-	 * entry, and parses that. Throws if the container or rootfile is missing, or
-	 * if the archive inflates past `opts.maxUncompressedBytes`.
+	 * entry, parses that, and keeps non-metadata sibling entries on
+	 * `doc.archive`. Throws if the container or rootfile is missing, or if the
+	 * archive inflates past `opts.maxUncompressedBytes`.
 	 */
 	async parseFromBlob(
 		blob: Blob,
@@ -61,7 +52,47 @@ export class MDOMParser {
 		if (score === null) {
 			throw new Error(`MXL archive is missing its rootfile: ${fullPath}`);
 		}
-		return this.parseFromString(score);
+		const normalizedRoot = normalizeArchivePath(fullPath);
+		if (!normalizedRoot || isArchiveMetadataPath(normalizedRoot)) {
+			throw new Error(`MXL archive has an invalid rootfile path: ${fullPath}`);
+		}
+		const kept: Array<[string, Uint8Array]> = [];
+		for (const entryPath of archive.paths()) {
+			const normalized = normalizeArchivePath(entryPath);
+			if (
+				entryPath === fullPath ||
+				!normalized ||
+				normalized === normalizedRoot ||
+				isArchiveMetadataPath(normalized)
+			) {
+				continue;
+			}
+			const bytes = await archive.bytes(entryPath);
+			if (bytes !== null) {
+				kept.push([normalized, bytes]);
+			}
+		}
+		return this.parseXml(score, new MArchive(kept, normalizedRoot));
+	}
+
+	private parseXml(xml: string, archive: MArchive | null): MDocument {
+		const tree = xml2js(xml, { compact: false }) as unknown as XmlNode;
+		const top = tree.elements ?? [];
+		const root = top.find((xmlNode) => xmlNode.type === "element");
+		if (!root) {
+			throw new Error("MusicXML has no root element");
+		}
+		const doctype = top
+			.find((xmlNode) => xmlNode.type === "doctype")
+			?.doctype?.trim();
+		return new MDocument(
+			build(root),
+			tree.declaration?.attributes ?? null,
+			// An internal subset is dropped rather than rejected: mdom never
+			// applies one, so the document reads the same without it.
+			doctype && isSafeDoctype(doctype) ? doctype : null,
+			archive,
+		);
 	}
 }
 

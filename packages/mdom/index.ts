@@ -105,6 +105,7 @@ export {
 	type LyricSpec,
 	type Syllabic,
 } from "./lyric";
+export { type ArchiveEntry, MArchive } from "./m-archive";
 export { MDocument } from "./m-document";
 export { MDOMParser } from "./m-dom-parser";
 export { MElement } from "./m-element";

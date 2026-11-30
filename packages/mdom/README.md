@@ -26,6 +26,29 @@ new MusicXMLSerializer().serializeToString(doc); // string
 await new MXLSerializer().serializeToBlob(doc); // .mxl Blob
 ```
 
+## Archive assets
+
+Parsing a compressed `.mxl` archive keeps its bundled non-MusicXML entries (such
+as images referenced by `<image source>` or `<credit-image source>`) on
+`doc.archive`. Lookups resolve paths relative to the archive's rootfile
+directory and return `{ path, bytes, mimeType }`, where `mimeType` is inferred
+from the file extension (`null` when unknown):
+
+```ts
+const doc = await new MDOMParser().parseFromBlob(mxlBlob);
+const entry = doc.archive?.get('images/logo.png');
+if (entry) {
+  const blob = new Blob([entry.bytes], { type: entry.mimeType ?? undefined });
+}
+```
+
+Plain uncompressed MusicXML (`parseFromString`, `MDocument.empty()`) has
+`doc.archive === null`. Kept entries count against the same
+`maxUncompressedBytes` budget on parse, and `MXLSerializer` writes kept entries
+and the original rootfile path back out so relative links survive round trips.
+You can also construct an `MArchive` directly when building an `.mxl` document
+with bundled files.
+
 ## Untrusted input
 
 mdom is safe to run on scores you did not write:
