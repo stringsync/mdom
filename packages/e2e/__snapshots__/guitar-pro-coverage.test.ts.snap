@@ -221,7 +221,7 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`lilypond/42b-MultiVoice-MidMeasureClefChange.xml\` | omits \`<dynamics>\`, \`mid-measure clef changes\` |
 | \`lilypond/43a-PianoStaff.xml\` | ok |
 | \`lilypond/43b-MultiStaff-DifferentKeys.xml\` | omits \`different keys across staves or parts\` |
-| \`lilypond/43c-MultiStaff-DifferentKeysAfterBackup.xml\` | omits \`mid-measure clef changes\`, \`mid-measure key or time changes\` |
+| \`lilypond/43c-MultiStaff-DifferentKeysAfterBackup.xml\` | omits \`different keys across staves or parts\`, \`mid-measure clef changes\`, \`mid-measure key or time changes\` |
 | \`lilypond/43d-MultiStaff-StaffChange.xml\` | ok |
 | \`lilypond/43e-Multistaff-ClefDynamics.xml\` | omits \`<wedge>\`, \`dynamic ffff\`; error: Unsupported Guitar Pro clef: C2 |
 | \`lilypond/43f-MultiStaff-Lyrics.xml\` | ok |
@@ -288,7 +288,7 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`lilypond_24d-AfterGrace.xml\` | ok |
 | \`lilypond_33e-Spanners-OctaveShifts-InvalidSize.xml\` | omits \`ottava 11\`, \`ottava 27\`; error: Note duration disagrees with its notation in measure 1 |
 | \`lilypond_41h-TooManyParts.xml\` | error: Overlapping or invalid note timing in measure 1 |
-| \`lilypond_43c-MultiStaff-DifferentKeysAfterBackup.xml\` | omits \`mid-measure clef changes\`, \`mid-measure key or time changes\` |
+| \`lilypond_43c-MultiStaff-DifferentKeysAfterBackup.xml\` | omits \`different keys across staves or parts\`, \`mid-measure clef changes\`, \`mid-measure key or time changes\` |
 | \`lilypond_45f-Repeats-InvalidEndings.xml\` | ok |
 | \`lilypond_46f-IncompleteMeasures.xml\` | ok |
 | \`lilypond_61j-Lyrics-Elisions.xml\` | ok |
@@ -308,9 +308,9 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | Omitted feature | Files |
 | --- | --- |
 | \`<wedge>\` | 8 |
+| \`different keys across staves or parts\` | 8 |
 | \`<trill-mark>\` | 7 |
 | \`<rehearsal>\` | 6 |
-| \`different keys across staves or parts\` | 6 |
 | \`mid-measure key or time changes\` | 6 |
 | \`<dashes>\` | 5 |
 | \`mid-measure clef changes\` | 5 |

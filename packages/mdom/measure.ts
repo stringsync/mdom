@@ -150,17 +150,31 @@ export class Measure extends MElement {
 		return this.attributeBack(`clef:${staff}`, pick);
 	}
 
-	/** The `<key>` in effect at the start of this measure for `staff`. */
+	/**
+	 * The `<key>` in effect at the start of this measure for `staff` (default
+	 * '1'). Also checks post-`<backup>` `<attributes>` landing at beat 0, with
+	 * a later beat-0 declaration overriding an earlier one for `staff`.
+	 */
 	getKey(staff = "1"): Key | null {
-		return this.attributeBack(`key:${staff}`, (attrs) =>
-			attrs.childrenOfType(Key).find((key) => appliesToStaff(key, staff)),
+		const pick = (attrs: MElement) =>
+			attrs.childrenOfType(Key).findLast((key) => appliesToStaff(key, staff));
+		return (
+			this.postBackupBeatZero(pick) ?? this.attributeBack(`key:${staff}`, pick)
 		);
 	}
 
-	/** The `<time>` in effect at the start of this measure for `staff`. */
+	/**
+	 * The `<time>` in effect at the start of this measure for `staff` (default
+	 * '1'). Also checks post-`<backup>` `<attributes>` landing at beat 0, with
+	 * a later beat-0 declaration overriding an earlier one for `staff`.
+	 */
 	getTime(staff = "1"): Time | null {
-		return this.attributeBack(`time:${staff}`, (attrs) =>
-			attrs.childrenOfType(Time).find((time) => appliesToStaff(time, staff)),
+		const pick = (attrs: MElement) =>
+			attrs
+				.childrenOfType(Time)
+				.findLast((time) => appliesToStaff(time, staff));
+		return (
+			this.postBackupBeatZero(pick) ?? this.attributeBack(`time:${staff}`, pick)
 		);
 	}
 
@@ -1003,7 +1017,7 @@ export class Measure extends MElement {
 	}
 
 	/**
-	 * First match in a post-first-note `<attributes>` block whose timeline onset
+	 * Last match in a post-first-note `<attributes>` block whose timeline onset
 	 * is 0 (reached via `<backup>`), or null when none matches.
 	 */
 	private postBackupBeatZero<T>(
@@ -1014,11 +1028,8 @@ export class Measure extends MElement {
 		if (!firstNote) {
 			return null;
 		}
-		for (
-			let index = children.indexOf(firstNote);
-			index < children.length;
-			index++
-		) {
+		const firstNoteIndex = children.indexOf(firstNote);
+		for (let index = children.length - 1; index > firstNoteIndex; index--) {
 			const node = children[index];
 			if (!(node instanceof MElement) || node.tag !== "attributes") {
 				continue;
