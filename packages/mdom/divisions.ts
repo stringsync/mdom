@@ -19,6 +19,7 @@ const BASE_RATIONAL: Record<NoteType, readonly [num: number, den: number]> = {
 	"32nd": [1, 8],
 	"64th": [1, 16],
 	"128th": [1, 32],
+	"256th": [1, 64],
 };
 
 const BEAT_DENOMINATORS = [

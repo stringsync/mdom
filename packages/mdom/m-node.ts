@@ -16,6 +16,11 @@ export abstract class MNode {
 		});
 	}
 
+	/** Link a freshly parsed child to its parent before the tree belongs to any document. */
+	protected linkParsedChild(child: MNode, parent: MElement): void {
+		child._parent = parent;
+	}
+
 	/** Detach this node from its parent, if any. */
 	remove(): void {
 		this.parent?.removeChild(this);

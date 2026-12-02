@@ -10,6 +10,7 @@ import {
 	descendants,
 	MElement,
 } from "./m-element";
+import { MMutation } from "./m-mutation";
 import type { MNode } from "./m-node";
 import { MText } from "./m-text";
 
@@ -133,6 +134,19 @@ describe("bulk tree construction", () => {
 		// Each node is published once in its parent's list; the parser's own
 		// attribute and value freezes stay well under one more per node.
 		expect(copied).toBeLessThan(2 * nodes.length);
+	});
+
+	it("leaves freshly parsed nodes unstamped until mutated", () => {
+		const document = new MDOMParser().parseFromString(widePart(8, 4));
+		const nodes = descendants(document.root);
+		expect(
+			nodes.every(
+				(node) =>
+					MMutation.stamp(node, "subtree") === 0 &&
+					MMutation.stamp(node, "children") === 0 &&
+					MMutation.stamp(node, "attributes") === 0,
+			),
+		).toBe(true);
 	});
 
 	it("writes GPIF tables copying each table once", () => {

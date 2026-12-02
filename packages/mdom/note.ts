@@ -2481,7 +2481,8 @@ function timePosition(measure: Measure | null, beat: number | null): number {
 /**
  * `<duration>` in divisions for a musical type + dots. `<duration>` must be an
  * integer; with WRITE_DIVISIONS this holds for every type down to a 128th with
- * up to triple dots. Anything finer throws loudly rather than emit invalid XML.
+ * up to triple dots, and a 256th with up to double dots. Anything finer throws
+ * loudly rather than emit invalid XML.
  */
 export function durationDivisions(
 	spec: DurationSpec,
@@ -2592,6 +2593,7 @@ const QUARTER_BEATS: Record<NoteType, number> = {
 	"32nd": 0.125,
 	"64th": 0.0625,
 	"128th": 0.03125,
+	"256th": 0.015625,
 };
 
 /** `<note>` children that follow its `<tie>`s, in schema order. */
@@ -2624,7 +2626,8 @@ export type NoteType =
 	| "16th"
 	| "32nd"
 	| "64th"
-	| "128th";
+	| "128th"
+	| "256th";
 
 /**
  * A MusicXML `symbol-size`: the drawn size of a note's `<type>`. MusicXML

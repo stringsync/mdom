@@ -98,7 +98,7 @@ The first supported subset includes:
 - Pitched and percussion parts, and four voices per staff. A Guitar Pro track holds at most
   two staves, so a part with more exports as consecutive tracks of up to two
   staves each, which import back as separate parts.
-- Notes, rests, chords, whole through 128th durations, up to three dots,
+- Notes, rests, chords, whole through 256th durations, up to three dots,
   tuplet ratios, grace notes, and ties across measures.
 - String/fret positions, open strings, nonstandard tuning, and a fixed capo.
 - Simple time signatures, major/minor keys, treble/bass/alto/tenor clefs,

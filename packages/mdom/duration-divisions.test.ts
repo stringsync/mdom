@@ -8,6 +8,8 @@ describe("durationDivisions, the write-side duration math", () => {
 		expect(durationDivisions({ type: "quarter", dots: 1 }, 256)).toBe(384);
 		expect(durationDivisions({ type: "quarter", dots: 3 }, 256)).toBe(480);
 		expect(durationDivisions({ type: "128th" }, 256)).toBe(8);
+		expect(durationDivisions({ type: "256th" }, 256)).toBe(4);
+		expect(durationDivisions({ type: "256th", dots: 2 }, 256)).toBe(7);
 	});
 
 	it("throws loudly rather than emit a fractional <duration>", () => {

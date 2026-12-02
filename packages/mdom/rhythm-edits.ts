@@ -51,6 +51,7 @@ const NOTE_TYPES: NoteType[] = [
 	"32nd",
 	"64th",
 	"128th",
+	"256th",
 ];
 
 export function replaceRest(

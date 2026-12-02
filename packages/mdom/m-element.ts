@@ -6,6 +6,11 @@ import { assertXmlName } from "./xml-syntax";
 type Ctor<T> = new (...args: never[]) => T;
 
 let appendAll: (parent: MElement, children: readonly MNode[]) => void;
+let initParsed: (
+	element: MElement,
+	attributes: Readonly<Record<string, string>> | undefined,
+	children: MNode[],
+) => void;
 let onPublishChildren: ((children: readonly MNode[]) => void) | null = null;
 
 /**
@@ -50,6 +55,8 @@ export function countPublishedChildren(
 export class MElement extends MNode {
 	static {
 		appendAll = (parent, children) => parent.appendAll(children);
+		initParsed = (element, attributes, children) =>
+			element.initParsed(attributes, children);
 	}
 
 	private attrs: Record<string, string> = {};
@@ -144,6 +151,28 @@ export class MElement extends MNode {
 	/** Append a child, detaching it from its previous parent. */
 	append(child: MNode): void {
 		this.insertBefore(child, null);
+	}
+
+	private initParsed(
+		attributes: Readonly<Record<string, string>> | undefined,
+		children: MNode[],
+	): void {
+		if (attributes) {
+			const attrs: Record<string, string> = {};
+			for (const [name, value] of Object.entries(attributes)) {
+				assertXmlName(name, "attribute");
+				attrs[name] = value;
+			}
+			this.attrs = attrs;
+		}
+		if (children.length > 0) {
+			const frozen = Object.freeze(children);
+			onPublishChildren?.(frozen);
+			this._children = frozen;
+			for (const child of children) {
+				this.linkParsedChild(child, this);
+			}
+		}
 	}
 
 	private appendAll(children: readonly MNode[]): void {
@@ -297,4 +326,18 @@ export function descendants(node: MNode): MNode[] {
 		}
 	}
 	return nodes;
+}
+
+/**
+ * Populate a freshly parsed element's attributes and children before the tree
+ * belongs to any document. Avoids per-level subtree adoption walks and unused
+ * mutation stamps during XML/GPIF parsing. Internal: not exported from the
+ * package.
+ */
+export function initializeParsedElement(
+	element: MElement,
+	attributes: Readonly<Record<string, string>> | undefined,
+	children: MNode[],
+): void {
+	initParsed(element, attributes, children);
 }

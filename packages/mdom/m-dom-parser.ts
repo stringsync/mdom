@@ -7,7 +7,7 @@ import {
 } from "./m-archive";
 import { MCData } from "./m-cdata";
 import { MDocument } from "./m-document";
-import { appendChildren, MElement } from "./m-element";
+import { initializeParsedElement, MElement } from "./m-element";
 import type { MNode } from "./m-node";
 import { MText } from "./m-text";
 import { elementFor } from "./registry";
@@ -114,12 +114,9 @@ function findRootfilePath(node: XmlNode): string | undefined {
 function build(node: XmlNode): MElement {
 	const el = elementFor(node.name ?? "");
 
-	for (const [key, value] of Object.entries(node.attributes ?? {})) {
-		el.setAttribute(key, value);
-	}
-
-	// Children are collected and appended at once: one at a time would copy the
-	// growing child list per sibling, quadratic for wide parts and GPIF tables.
+	// Children are collected and frozen once: appending through mutation paths
+	// would walk descendants at every level and stamp nodes before any document
+	// or cache exists.
 	const children: MNode[] = [];
 	for (const child of node.elements ?? []) {
 		if (child.type === "element") {
@@ -150,7 +147,7 @@ function build(node: XmlNode): MElement {
 		// Whitespace-only text and comments are dropped so serialization stays
 		// idempotent; add an MComment node if a real document needs them preserved.
 	}
-	appendChildren(el, children);
+	initializeParsedElement(el, node.attributes, children);
 
 	return el;
 }
