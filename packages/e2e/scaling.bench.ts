@@ -1,4 +1,5 @@
 import { cli } from "core/cmd";
+import { messageOf } from "core/error";
 import { NodeFs, NodePs } from "core/system";
 import { z } from "zod";
 import {
@@ -8,7 +9,7 @@ import {
 } from "./scaling-operations";
 import { type CaseResult, formatTable, summarize } from "./scaling-report";
 import { type Axis, scoreCounts } from "./scaling-score";
-import { ScoreFactory } from "./scaling-score-factory";
+import { ScalingScoreFactory } from "./scaling-score-factory";
 
 const positiveInteger = z.coerce.number().int().positive().max(1_000_000);
 const program = cli("scaling-bench").fallback("run");
@@ -56,7 +57,7 @@ program
 	})
 	.action(async (options, { log, ps: processes }) => {
 		const files = new NodeFs();
-		const scores = new ScoreFactory(files);
+		const scores = new ScalingScoreFactory(files);
 		const selectedOperations: readonly Operation[] = operations.filter(
 			(operation) =>
 				options.operation === "all" || operation === options.operation,
@@ -141,7 +142,7 @@ program
 						}
 					}
 				} catch (error) {
-					result.error = error instanceof Error ? error.message : String(error);
+					result.error = messageOf(error);
 				}
 				results.push(result);
 				if (!options.sample) {

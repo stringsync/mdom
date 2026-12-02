@@ -1,6 +1,7 @@
 import { dirname, join, relative } from "node:path";
 import { type Fs, NodeFs, NodePs, type Ps } from "core/system";
-import { FOLD_FILE, type Fold } from "./workspace";
+import { cleanGitignore, stripSkillPaths, stripVetIgnores } from "./clean";
+import { FOLD_FILE, type Fold } from "./package-files";
 
 /** What a mirror is written from and to. */
 export interface MirrorOptions {
@@ -104,18 +105,21 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 	const coreFiles = tracked
 		.filter((path) => path.startsWith(`${coreRoot}/`))
 		.map((path) => path.slice(coreRoot.length + 1));
-	const folders = await coreReach(
-		fs,
-		join(opts.root, coreRoot),
-		coreFiles,
-		[...projectFiles, ...folded.files]
+	const publishFiles = PUBLISH_CORE_FILES.filter((path) =>
+		coreFiles.includes(path),
+	);
+	const publishSet = new Set(publishFiles);
+	const folders = await coreReach(fs, join(opts.root, coreRoot), coreFiles, [
+		...[...projectFiles, ...folded.files]
 			.filter((path) => /\.tsx?$/.test(path))
 			.map((path) => join(opts.into, path)),
-	);
+		...publishFiles.map((path) => join(opts.root, coreRoot, path)),
+	]);
 	const copiedCore = coreFiles.filter(
 		(path) =>
 			!CORE_LEFT_OUT.test(path) &&
-			(folders.has(path.split("/")[0] as string) ||
+			(publishSet.has(path) ||
+				folders.has(path.split("/")[0] as string) ||
 				(!path.includes("/") && !/\.tsx?$/.test(path))),
 	);
 	for (const path of copiedCore) {
@@ -143,6 +147,7 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 	await writeJson(fs, join(opts.into, "packages/core/package.json"), {
 		...coreManifest,
 		version: opts.version,
+		description: MIRROR_CORE_DESCRIPTION,
 		exports: Object.fromEntries(
 			Object.entries(coreManifest.exports ?? {}).filter(([key]) =>
 				folders.has(key.replace(/^\.\//, "").split("/")[0] as string),
@@ -309,7 +314,7 @@ async function foldPackages(
 
 /**
  * The top-level core folders the sources reach, following core's own
- * imports of itself, with what the publish workflow runs.
+ * imports of itself.
  */
 async function coreReach(
 	fs: Fs,
@@ -318,7 +323,7 @@ async function coreReach(
 	sources: string[],
 ): Promise<Set<string>> {
 	const folders = new Set<string>();
-	const queue = [...PUBLISH_CORE];
+	const queue: string[] = [];
 	for (const specifier of await importsOf(fs, sources)) {
 		if (specifier.startsWith("core/")) {
 			queue.push(specifier.split("/")[1] as string);
@@ -418,8 +423,8 @@ async function rebase(fs: Fs, into: string, dir: string): Promise<void> {
 }
 
 /**
- * mono's `.gitignore` with the project's appended, since in mono a project's
- * `.gitignore` inherits root rules such as `dist` and `node_modules`.
+ * Clean deduplicated `.gitignore` built from mono's root `.gitignore` and
+ * the project's own `.gitignore`, dropping monorepo-only comments and entries.
  */
 async function writeGitignore(
 	fs: Fs,
@@ -431,14 +436,9 @@ async function writeGitignore(
 		return;
 	}
 	const own = join(into, ".gitignore");
-	const rootText = (await fs.read(base)).trimEnd();
-	if (!(await fs.exists(own))) {
-		await fs.write(own, `${rootText}\n`);
-		return;
-	}
-	const ownText = (await fs.read(own)).trim();
-	const combined = ownText ? `${rootText}\n\n${ownText}\n` : `${rootText}\n`;
-	await fs.write(own, combined);
+	const rootText = await fs.read(base);
+	const ownText = (await fs.exists(own)) ? await fs.read(own) : undefined;
+	await fs.write(own, cleanGitignore(rootText, ownText));
 }
 
 /**
@@ -542,7 +542,13 @@ async function clear(fs: Fs, dir: string): Promise<void> {
 
 async function copy(fs: Fs, from: string, to: string): Promise<void> {
 	await fs.mkdir(dirname(to), { recursive: true });
-	await fs.writeBytes(to, await fs.readBytes(from));
+	if (JS_TS_FILE.test(to)) {
+		await fs.write(to, stripVetIgnores(await fs.read(from)));
+	} else if (SKILL_FILE.test(to)) {
+		await fs.write(to, stripSkillPaths(await fs.read(from)));
+	} else {
+		await fs.writeBytes(to, await fs.readBytes(from));
+	}
 	await fs.chmod(to, (await fs.stat(from)).mode & 0o777);
 }
 
@@ -632,10 +638,25 @@ const SPECIFIER =
 	/(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"'\s]+)["']/g;
 
 /**
- * The core folders the mirror always carries, beside those the project
- * reaches: what the publish workflow runs.
+ * The `core/ship` build helper files every mirror carries so its publish
+ * workflow can run `bun packages/core/ship/npm/cli.ts build <dir>` without
+ * pulling in monorepo release, deploy, or server machinery.
  */
-export const PUBLISH_CORE = ["ship"];
+export const PUBLISH_CORE_FILES = [
+	"ship/npm/cli.ts",
+	"ship/npm/build.ts",
+	"ship/npm/declarations.ts",
+	"ship/npm/package-files.ts",
+];
+
+/** Source files whose standalone `vet-ignore` comments are stripped in mirrors. */
+const JS_TS_FILE = /\.[jt]sx?$/;
+
+/** Kept skill files whose monorepo `paths:` frontmatter is stripped in mirrors. */
+const SKILL_FILE = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
+
+/** Clean description written to the mirrored `packages/core/package.json`. */
+const MIRROR_CORE_DESCRIPTION = "Shared utilities vendored for this workspace.";
 
 type Manifest = {
 	name?: string;

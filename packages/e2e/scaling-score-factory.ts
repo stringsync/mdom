@@ -1,6 +1,6 @@
 import { GuitarProParser, MDOMParser } from "@stringsync/mdom";
 import type { Fs } from "core/system";
-import { ScoreBuilder } from "./scaling-score-builder";
+import { ScalingScoreBuilder } from "./scaling-score-builder";
 
 interface ScoreFactoryOptions {
 	seed: string;
@@ -14,7 +14,7 @@ interface ScoreFactoryOptions {
 }
 
 /** Builds the MusicXML a benchmark operation runs on, at the given size. */
-export class ScoreFactory {
+export class ScalingScoreFactory {
 	constructor(private readonly files: Pick<Fs, "read" | "readBytes">) {}
 
 	async build(
@@ -32,7 +32,7 @@ export class ScoreFactory {
 						await this.files.readBytes(opts["gp-seed"]),
 					)
 				: new MDOMParser().parseFromString(await this.files.read(opts.seed));
-		const builder = new ScoreBuilder(seed);
+		const builder = new ScalingScoreBuilder(seed);
 		const shape = {
 			measures: opts.measures,
 			parts: opts.parts,

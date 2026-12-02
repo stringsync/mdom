@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { guardRatio, historyRetention, seed } from "./scaling-guard-support";
 import type { Operation } from "./scaling-operations";
-import { ScoreBuilder } from "./scaling-score-builder";
+import { ScalingScoreBuilder } from "./scaling-score-builder";
 
 // Evidence and axis limitations: notes/performance-audit.md (#42).
 // Only measures grow: one part, one voice, four notes per measure.
 describe("bounded-density measure scaling guards (64 → 256)", () => {
 	const sizes = [64, 256] as const;
 	const inputs = sizes.map((measures) =>
-		new ScoreBuilder(seed).synthetic({
+		new ScalingScoreBuilder(seed).synthetic({
 			measures,
 			parts: 1,
 			voices: 1,

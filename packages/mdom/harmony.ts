@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the harmony model and its closed unions belong together.
 import { buildFrame, Frame, type FrameSpec } from "./frame";
 import { MElement } from "./m-element";
 import { required } from "./m-node";

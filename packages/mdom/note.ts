@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the note node and its pitch, technique and tie editing share private storage.
 import { Accidental } from "./accidental";
 import { Articulation } from "./articulation";
 import { Beam } from "./beam";
@@ -2538,7 +2537,6 @@ export function adjacentNote(element: MElement, step: 1 | -1): Note | null {
  *, a staff position, not a pitch. Null when the element or either half is absent.
  */
 function displayPosition(
-	// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child().
 	element: MElement | null,
 ): { step: string; octave: number } | null {
 	const step = element?.child("display-step")?.text;

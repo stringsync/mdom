@@ -461,7 +461,6 @@ function degreesOf(
 	return degrees;
 }
 
-// vet-ignore noop-objects-over-null: an absent <root-step> or similar child is XML data, read straight from child().
 function step(node: MElement | null | undefined): HarmonyStepSpec | null {
 	const letter = node?.getAttribute("step");
 	if (!letter || !/^[A-G]$/.test(letter)) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { MElement } from "./m-element";
-import { Branch } from "./m-node-branch.fixture";
-import { Leaf } from "./m-node-leaf.fixture";
+import { MNodeBranch } from "./m-node-branch.fixture";
+import { MNodeLeaf } from "./m-node-leaf.fixture";
 import { MText } from "./m-text";
 
 class Root extends MElement {
@@ -14,7 +14,7 @@ describe("MNode / MElement", () => {
 	it("sets parent on append and detaches from an old parent", () => {
 		const root = new Root();
 		const root2 = new Root();
-		const child = new Leaf();
+		const child = new MNodeLeaf();
 
 		root.append(child);
 		expect(child.parent).toBe(root);
@@ -28,7 +28,7 @@ describe("MNode / MElement", () => {
 
 	it("removes a node via MNode.remove()", () => {
 		const root = new Root();
-		const child = new Leaf();
+		const child = new MNodeLeaf();
 		root.append(child);
 
 		child.remove();
@@ -39,7 +39,7 @@ describe("MNode / MElement", () => {
 
 	it("removes a child via removeChild()", () => {
 		const root = new Root();
-		const child = new Leaf();
+		const child = new MNodeLeaf();
 		root.append(child);
 
 		root.removeChild(child);
@@ -79,35 +79,35 @@ describe("MNode / MElement", () => {
 
 	it("finds ancestors with closest(), including self", () => {
 		const root = new Root();
-		const branch = new Branch();
-		const leaf = new Leaf();
+		const branch = new MNodeBranch();
+		const leaf = new MNodeLeaf();
 
 		root.append(branch);
 		branch.append(leaf);
 
-		expect(leaf.closest(Branch)).toBe(branch);
+		expect(leaf.closest(MNodeBranch)).toBe(branch);
 		expect(leaf.closest(Root)).toBe(root);
-		expect(branch.closest(Branch)).toBe(branch);
-		expect(root.closest(Leaf)).toBeNull();
+		expect(branch.closest(MNodeBranch)).toBe(branch);
+		expect(root.closest(MNodeLeaf)).toBeNull();
 	});
 
 	it("filters direct children by type with childrenOfType()", () => {
 		const root = new Root();
-		const branch = new Branch();
-		const leaf = new Leaf();
+		const branch = new MNodeBranch();
+		const leaf = new MNodeLeaf();
 
 		root.append(branch);
 		root.append(leaf);
 		root.append(new MText("text"));
 
-		expect(root.childrenOfType(Branch)).toEqual([branch]);
-		expect(root.childrenOfType(Leaf)).toEqual([leaf]);
+		expect(root.childrenOfType(MNodeBranch)).toEqual([branch]);
+		expect(root.childrenOfType(MNodeLeaf)).toEqual([leaf]);
 	});
 
 	it("finds the first matching element by tag with child()", () => {
 		const root = new Root();
-		const first = new Leaf();
-		const second = new Leaf();
+		const first = new MNodeLeaf();
+		const second = new MNodeLeaf();
 
 		root.append(new MText("hello"));
 		root.append(first);

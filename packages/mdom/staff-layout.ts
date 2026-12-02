@@ -40,7 +40,6 @@ export class StaffLayout extends MElement {
 
 /** The `<staff-layout>` for `staff` among `parent`'s children; a numberless one is staff 1. */
 export function staffLayoutIn(
-	// vet-ignore noop-objects-over-null: an absent parent is XML data, passed straight in from child().
 	parent: MElement | null | undefined,
 	staff: string,
 ): StaffLayout | null {

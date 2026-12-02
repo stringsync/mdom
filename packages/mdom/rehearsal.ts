@@ -1,4 +1,4 @@
-import { FormattedTextElement } from "./formatted-text";
+import { FormattedTextElement } from "./formatted-text-element";
 
 /**
  * A `<rehearsal>` under `<direction-type>`: the boxed letter or number a

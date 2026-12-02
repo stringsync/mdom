@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the part node and its measure editing share private storage.
 import {
 	type MidiDevice,
 	type MidiDeviceSpec,

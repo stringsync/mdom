@@ -41,7 +41,6 @@ export interface FontSpec {
 }
 
 /** The explicit font attributes of `element`; all null when it is null. */
-// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 export function fontOf(element: MElement | null | undefined): Font {
 	const style = element?.getAttribute("font-style") ?? null;
 	const weight = element?.getAttribute("font-weight") ?? null;

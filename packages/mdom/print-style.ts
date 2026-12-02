@@ -8,7 +8,6 @@ import { setOrRemove } from "./text-format";
  * renderer the wrong color. Null when unset, or when `element` is null (so a
  * caller can pass an optional child straight in).
  */
-// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 export function colorOf(element: MElement | null | undefined): string | null {
 	const color = element?.getAttribute("color");
 	if (color == null) {
@@ -22,7 +21,6 @@ export function colorOf(element: MElement | null | undefined): string | null {
  * unstated, the default is the renderer's choice, so mdom doesn't pick one.
  */
 export function placementOf(
-	// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 	element: MElement | null | undefined,
 ): "above" | "below" | null {
 	const placement = element?.getAttribute("placement");
@@ -59,7 +57,6 @@ export interface PositionSpec {
 }
 
 /** The position attributes of `element`; all null when it is null. */
-// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 export function positionOf(element: MElement | null | undefined): Position {
 	return {
 		defaultX: numberOf(element, "default-x"),
@@ -138,7 +135,6 @@ export function setDashStyleOf(
 
 /** The `line-type` of `element`; null when absent or unrecognized. */
 export function lineTypeOf(
-	// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 	element: MElement | null | undefined,
 ): LineType | null {
 	const type = element?.getAttribute("line-type");
@@ -258,7 +254,6 @@ export function setYesNo(
 
 /** A numeric attribute; null when absent or not a number. */
 export function numberOf(
-	// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 	element: MElement | null | undefined,
 	name: string,
 ): number | null {

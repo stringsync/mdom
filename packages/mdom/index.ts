@@ -39,7 +39,7 @@ export { Dynamics } from "./dynamics";
 export { Figure } from "./figure";
 export { FiguredBass } from "./figured-bass";
 export { ForPart, type ForPartSpec } from "./for-part";
-export { FormattedTextElement } from "./formatted-text";
+export { FormattedTextElement } from "./formatted-text-element";
 export { Frame, type FrameSpec } from "./frame";
 export { FrameNote, type FrameNoteSpec } from "./frame-note";
 export { Glissando } from "./glissando";

@@ -1,1 +1,1 @@
-export class TruncatedError extends Error {}
+export class GuitarProTruncatedError extends Error {}

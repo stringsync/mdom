@@ -10,8 +10,6 @@ export abstract class MNode {
 		return this._parent;
 	}
 
-	// vet-ignore noop-objects-over-null: a detached node has no parent: tree state, as in the DOM.
-	// vet-ignore noop-objects-over-null: a detached node has no parent: tree state, as in the DOM.
 	protected reparent(child: MNode, parent: MElement | null): void {
 		MMutation.set(child, "parent", child._parent, parent, (value) => {
 			child._parent = value;

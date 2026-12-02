@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: one cohesive binary reader over the Guitar Pro format, its parts share the cursor state.
 // SPDX-License-Identifier: MPL-2.0
 // Guitar Pro 3-5 record layout adapted from alphaTab's Gp3To5Importer. See THIRD_PARTY.md.
 // Copyright © 2025 Daniel Kuschny and Contributors.

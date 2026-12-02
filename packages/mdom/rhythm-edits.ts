@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the rhythm edits share one duration model.
 import type { Chord } from "./chord";
 import {
 	ensureMeasureDivisions,

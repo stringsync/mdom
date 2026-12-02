@@ -243,7 +243,6 @@ const elements: ElementRow[] = [
 	]],
 ];
 
-// vet-ignore export-leads-the-file: the table is built at load from the data above, so it cannot move below the export.
 export const guitarProDrumKit: readonly GuitarProDrumArticulation[] =
 	elements.flatMap(([element, elementType, soundbank, articulations]) =>
 		articulations.map(

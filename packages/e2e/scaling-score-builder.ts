@@ -4,7 +4,7 @@ import { cloneElement } from "../mdom/registry";
 import { closeSpanners, type ScoreShape, serialize } from "./scaling-score";
 
 /** Builds scaled scores from a real seed document. */
-export class ScoreBuilder {
+export class ScalingScoreBuilder {
 	constructor(private readonly seed: MDocument) {}
 
 	/** Repeat complete real measures; reset attributes on each seed cycle. */

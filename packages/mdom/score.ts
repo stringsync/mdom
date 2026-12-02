@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the score node and its part editing share private storage.
 import { Appearance } from "./appearance";
 import {
 	convertPartsToConcertPitch,

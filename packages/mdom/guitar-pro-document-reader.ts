@@ -1,9 +1,8 @@
-// vet-ignore-file compact-files: one reader walking the Guitar Pro document in file order.
 // SPDX-License-Identifier: MPL-2.0
 // GPIF field interpretation adapted from alphaTab's GpifParser. See THIRD_PARTY.md.
 // Copyright © 2025 Daniel Kuschny and Contributors.
 import type { NavigationSpec } from "./direction";
-import { GuitarProBeatEffectReader } from "./guitar-pro-beat-effects";
+import { GuitarProBeatEffectReader } from "./guitar-pro-beat-effect-reader";
 import { readDiagram } from "./guitar-pro-diagrams";
 import {
 	displayOfStaffLine,

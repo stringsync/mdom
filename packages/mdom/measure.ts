@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the measure node and its voice and beat editing share private storage.
 import {
 	Barline,
 	type BarlineSpec,

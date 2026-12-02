@@ -2,7 +2,7 @@ import { ArchiveReader } from "./archive-reader";
 import { GuitarProBinaryReader } from "./guitar-pro-binary-reader";
 import { GuitarProConfiguration } from "./guitar-pro-configuration";
 import { GuitarProDocumentReader } from "./guitar-pro-document-reader";
-import { GpxFileSystem, isGpx } from "./guitar-pro-gpx-file-system";
+import { GuitarProGpxFileSystem, isGpx } from "./guitar-pro-gpx-file-system";
 import type { GuitarProOptions } from "./guitar-pro-options";
 import { GuitarProXml } from "./guitar-pro-xml";
 import type { MDocument } from "./m-document";
@@ -24,7 +24,7 @@ export class GuitarProParser {
 	): Promise<MDocument> {
 		if (isGpx(bytes)) {
 			return this.readGpif(
-				GpxFileSystem.load(bytes, opts).text("score.gpif"),
+				GuitarProGpxFileSystem.load(bytes, opts).text("score.gpif"),
 				null,
 				opts,
 			);

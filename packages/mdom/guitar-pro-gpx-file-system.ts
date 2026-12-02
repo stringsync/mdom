@@ -2,8 +2,8 @@ import {
 	type ArchiveOptions,
 	DEFAULT_MAX_UNCOMPRESSED_BYTES,
 } from "./archive-reader";
-import { BitReader } from "./guitar-pro-bit-reader";
-import { TruncatedError } from "./guitar-pro-truncated-error";
+import { GuitarProBitReader } from "./guitar-pro-bit-reader";
+import { GuitarProTruncatedError } from "./guitar-pro-truncated-error";
 
 const SECTOR_SIZE = 0x1000;
 const BCFS = "BCFS";
@@ -16,11 +16,14 @@ export function isGpx(bytes: Uint8Array): boolean {
 }
 
 /** Reads the files inside a Guitar Pro 6 `.gpx` BCFZ/BCFS container. */
-export class GpxFileSystem {
+export class GuitarProGpxFileSystem {
 	private constructor(private readonly files: Map<string, Uint8Array>) {}
 
 	/** Throws for malformed containers or ones that inflate past `opts.maxUncompressedBytes`. */
-	static load(bytes: Uint8Array, opts: ArchiveOptions = {}): GpxFileSystem {
+	static load(
+		bytes: Uint8Array,
+		opts: ArchiveOptions = {},
+	): GuitarProGpxFileSystem {
 		const limit = opts.maxUncompressedBytes ?? DEFAULT_MAX_UNCOMPRESSED_BYTES;
 		const header = readString(bytes, 0, 4);
 		let blocks: Uint8Array;
@@ -34,7 +37,7 @@ export class GpxFileSystem {
 		} else {
 			throw new Error("Expected a Guitar Pro 6 .gpx container");
 		}
-		return new GpxFileSystem(readFiles(blocks, limit));
+		return new GuitarProGpxFileSystem(readFiles(blocks, limit));
 	}
 
 	/** A file's bytes, or null when the container has no such file. */
@@ -59,7 +62,7 @@ function decompress(
 	start: number,
 	limit: number,
 ): Uint8Array {
-	const reader = new BitReader(bytes, start);
+	const reader = new GuitarProBitReader(bytes, start);
 	const expectedLength =
 		reader.bits(8) |
 		(reader.bits(8) << 8) |
@@ -76,7 +79,7 @@ function decompress(
 		try {
 			length = inflateToken(reader, out, length);
 		} catch (error) {
-			if (error instanceof TruncatedError) {
+			if (error instanceof GuitarProTruncatedError) {
 				break;
 			}
 			throw error;
@@ -88,7 +91,7 @@ function decompress(
 
 /** Inflates one literal run or back-reference into `out`, returning the new length. */
 function inflateToken(
-	reader: BitReader,
+	reader: GuitarProBitReader,
 	out: Uint8Array,
 	start: number,
 ): number {

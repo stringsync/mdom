@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NodeFs } from "core/system";
 import { NodeScoreFiles } from "./node-score-files";
 
 describe("NodeScoreFiles", () => {
@@ -10,7 +11,7 @@ describe("NodeScoreFiles", () => {
 
 	beforeEach(async () => {
 		directory = await mkdtemp(join(tmpdir(), "mdom-score-files-"));
-		files = new NodeScoreFiles();
+		files = new NodeScoreFiles(new NodeFs());
 	});
 
 	afterEach(async () => {

@@ -1,14 +1,16 @@
 {
 	"name": "core",
 	"private": true,
-	"description": "The parts of an app that get written again every time, behind interfaces a test can replace, with React and AWS CDK bindings on their own subpaths",
+	"description": "Shared utilities vendored for this workspace.",
 	"type": "module",
 	"exports": {
 		"./assert": "./assert/index.ts",
 		"./cmd": "./cmd/index.ts",
 		"./disposable": "./disposable/index.ts",
+		"./error": "./error/index.ts",
 		"./events": "./events/index.ts",
 		"./log": "./log/index.ts",
+		"./md": "./md/index.ts",
 		"./ship": "./ship/index.ts",
 		"./system": "./system/index.ts",
 		"./system/testing": "./system/testing.ts",
@@ -23,5 +25,5 @@
 	"devDependencies": {
 		"zod": "catalog:"
 	},
-	"version": "0.9.0"
+	"version": "0.9.1"
 }

@@ -1,7 +1,7 @@
-import { TruncatedError } from "./guitar-pro-truncated-error";
+import { GuitarProTruncatedError } from "./guitar-pro-truncated-error";
 
 /** Bit reader over a byte array: bits come most significant first. */
-export class BitReader {
+export class GuitarProBitReader {
 	private position = 0;
 
 	constructor(
@@ -18,7 +18,7 @@ export class BitReader {
 	bit(): number {
 		const byte = this.data[this.position >> 3];
 		if (byte === undefined) {
-			throw new TruncatedError("Truncated Guitar Pro 6 container");
+			throw new GuitarProTruncatedError("Truncated Guitar Pro 6 container");
 		}
 		const value = (byte >> (7 - (this.position & 7))) & 1;
 		this.position++;

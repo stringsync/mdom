@@ -5,9 +5,9 @@ import type { Ctx } from "../ctx";
 import { type Step, step } from "../step";
 import type { Bump } from "../target";
 import { releaseTag } from "../unshipped";
+import type { Fold } from "./package-files";
 import { isSemver, next } from "./version";
 import { WORKFLOW_FILE, WORKFLOW_PATH, workflow } from "./workflow";
-import type { Fold } from "./workspace";
 
 /**
  * The steps of releasing `package` to npm through its public mirror, to spread
@@ -319,6 +319,10 @@ export function release(opts: ReleaseOptions): Step[] {
 				const hook = (command: string) =>
 					ctx.sh(`cd ${quote(checkout)} && ${env} && ${command}`);
 				await ctx.sh(`cd ${quote(checkout)} && bun install --no-cache`);
+				// Stripping `vet-ignore` comments can leave code Biome would lay
+				// out differently (a signature that now fits on one line), so the
+				// mirror is formatted with its own rules before anything checks it.
+				await ctx.sh(`cd ${quote(checkout)} && bun x biome format --write .`);
 				if (opts.prepare) {
 					await hook(opts.prepare);
 				}
@@ -337,7 +341,7 @@ export function release(opts: ReleaseOptions): Step[] {
 					.split("\n")
 					.pop();
 				await ctx.sh(
-					`cd ${quote(checkout)} && git add -A && (git diff --cached --quiet || git commit -m ${quote(`Release v${state.version}`)} -m ${quote(`Mirrored-from: ${monoSha}`)}) && git push origin HEAD`,
+					`cd ${quote(checkout)} && git rm -r -q --cached --ignore-unmatch . && git add -A && (git diff --cached --quiet || git commit -m ${quote(`Release v${state.version}`)} -m ${quote(`Mirrored-from: ${monoSha}`)}) && git push origin HEAD`,
 				);
 				const sha = (await ctx.sh(`git -C ${quote(checkout)} rev-parse HEAD`))
 					.trim()

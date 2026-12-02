@@ -1,4 +1,4 @@
-import { FormattedTextElement } from "./formatted-text";
+import { FormattedTextElement } from "./formatted-text-element";
 
 /**
  * A `<words>` under `<direction-type>`: free text printed over or under the staff

@@ -18,7 +18,6 @@ export interface TimeModification {
 }
 
 export function readTimeModification(
-	// vet-ignore noop-objects-over-null: an absent <time-modification> is XML data, passed straight in from child().
 	node: MElement | null,
 ): TimeModification | null {
 	const actual = node?.child("actual-notes")?.text;

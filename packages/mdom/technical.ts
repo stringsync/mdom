@@ -251,13 +251,11 @@ function numberAttribute(element: MElement, name: string): number | null {
 	return Number.isFinite(value) ? value : null;
 }
 
-// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 function closedValueOf(element: MElement | null): ClosedValue | null {
 	const text = element?.text;
 	return text === "yes" || text === "no" || text === "half" ? text : null;
 }
 
-// vet-ignore noop-objects-over-null: an absent optional child is XML data, passed straight in from child(), not a missing collaborator.
 function closedLocationOf(element: MElement | null): ClosedLocation | null {
 	const location = element?.getAttribute("location");
 	return location === "right" ||

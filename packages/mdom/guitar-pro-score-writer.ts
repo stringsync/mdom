@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: one writer emitting the Guitar Pro document in file order.
 // SPDX-License-Identifier: MPL-2.0
 // GPIF field encoding adapted from alphaTab's GpifWriter. See THIRD_PARTY.md.
 // Copyright © 2025 Daniel Kuschny and Contributors.
@@ -1442,7 +1441,6 @@ export class GuitarProScoreWriter {
 	 */
 	private legatoPartner(
 		note: Note,
-		// vet-ignore noop-objects-over-null: a legato note with no neighbor is a fact about the score, not a missing collaborator.
 		partner: Note | undefined,
 		starting: boolean,
 	): boolean {

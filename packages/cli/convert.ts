@@ -9,6 +9,7 @@ import {
 	MXLSerializer,
 } from "@stringsync/mdom";
 import { ConsoleLogger, type Logger } from "core/log";
+import { NodeFs } from "core/system";
 import { NodeScoreFiles } from "./node-score-files";
 import type { ScoreFiles } from "./score-files";
 
@@ -32,7 +33,7 @@ export async function convert(opts: ConvertOptions): Promise<void> {
 	}
 	const source = formatOf(input);
 	const target = formatOf(output);
-	const files = opts.files ?? new NodeScoreFiles();
+	const files = opts.files ?? new NodeScoreFiles(new NodeFs());
 	const log = opts.log ?? new ConsoleLogger();
 	const guitarPro: GuitarProOptions = {
 		unsupported: opts.omitUnsupported ? "omit" : "error",

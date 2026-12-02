@@ -1,6 +1,6 @@
 import { MElement } from "./m-element";
 
-export class Branch extends MElement {
+export class MNodeBranch extends MElement {
 	constructor() {
 		super("branch");
 	}
