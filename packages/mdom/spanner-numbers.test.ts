@@ -113,6 +113,65 @@ describe("spanner number allocation", () => {
 		expect(new Set(numbers)).toEqual(new Set(["1", "2"]));
 		expect(reads).toBe(notes.length);
 	});
+
+	it("gives concurrent in-bar slurs across <backup> distinct numbers and independent unlink", () => {
+		const document = twoStaffBackupScore();
+		const measure = document.score.parts[0]!.measures[0]!;
+		const staff1 = measure.notes.filter((each) => each.staff === "1");
+		const staff2 = measure.notes.filter((each) => each.staff === "2");
+
+		const s1Slur = staff1[0]!.addSlur(staff1[1]!);
+		const s2Slur = staff2[0]!.addSlur(staff2[1]!);
+
+		expect(s1Slur.number).toBe("1");
+		expect(s2Slur.number).toBe("2");
+		expect(s1Slur.partner).toBe(staff1[1]!.slurs[0]!);
+		expect(s2Slur.partner).toBe(staff2[1]!.slurs[0]!);
+
+		s2Slur.unlink();
+
+		expect(staff2.flatMap((each) => each.slurs)).toEqual([]);
+		expect(staff1[0]!.slurs).toHaveLength(1);
+		expect(staff1[1]!.slurs).toHaveLength(1);
+		expect(staff1[0]!.slurs[0]!.partner).toBe(staff1[1]!.slurs[0]!);
+	});
+
+	it("gives concurrent in-bar ties across <backup> distinct numbers and independent unlink", () => {
+		const document = twoStaffBackupScore();
+		const measure = document.score.parts[0]!.measures[0]!;
+		const staff1 = measure.notes.filter((each) => each.staff === "1");
+		const staff2 = measure.notes.filter((each) => each.staff === "2");
+
+		const s1Tie = staff1[1]!.addTie(staff1[2]!);
+		const s2Tie = staff2[1]!.addTie(staff2[2]!);
+
+		expect(s1Tie.number).toBe("1");
+		expect(s2Tie.number).toBe("2");
+		expect(s1Tie.partner).toBe(staff1[2]!.ties[0]!);
+		expect(s2Tie.partner).toBe(staff2[2]!.ties[0]!);
+
+		s2Tie.unlink();
+
+		expect(staff2.flatMap((each) => each.ties)).toEqual([]);
+		expect(staff1[1]!.ties).toHaveLength(1);
+		expect(staff1[2]!.ties).toHaveLength(1);
+		expect(staff1[1]!.ties[0]!.partner).toBe(staff1[2]!.ties[0]!);
+	});
+
+	it("reuses number 1 for sequential non-overlapping spans across <backup> voices", () => {
+		const document = twoStaffBackupScore();
+		const measure = document.score.parts[0]!.measures[0]!;
+		const staff1 = measure.notes.filter((each) => each.staff === "1");
+		const staff2 = measure.notes.filter((each) => each.staff === "2");
+
+		const early = staff1[0]!.addSlur(staff1[1]!);
+		const later = staff2[2]!.addSlur(staff2[3]!);
+
+		expect(early.number).toBe("1");
+		expect(later.number).toBe("1");
+		expect(early.partner).toBe(staff1[1]!.slurs[0]!);
+		expect(later.partner).toBe(staff2[3]!.slurs[0]!);
+	});
 });
 
 function mismatchesForSeed(seed: number) {
@@ -241,6 +300,14 @@ function score(parts: number, measures: number, notes: number): MDocument {
 			.join("")}</part-list>${ids
 			.map((id) => `<part id="${id}">${measureXml}</part>`)
 			.join("")}</score-partwise>`,
+	);
+}
+
+function twoStaffBackupScore(): MDocument {
+	const staffNote = (staff: number, voice: number) =>
+		`<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type><staff>${staff}</staff></note>`;
+	return new MDOMParser().parseFromString(
+		`<score-partwise><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves></attributes>${staffNote(1, 1).repeat(4)}<backup><duration>4</duration></backup>${staffNote(2, 2).repeat(4)}</measure></part></score-partwise>`,
 	);
 }
 

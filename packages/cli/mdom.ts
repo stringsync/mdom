@@ -73,7 +73,8 @@ mdom
 		"ship @stringsync/mdom to npm: answers splates's plan, done and run, or ships it all at a terminal",
 	)
 	.rest("args", z.string(), {
-		description: "[plan | done <step> | run <step>] [--bump patch|minor|major]",
+		description:
+			"[plan | suggest | changelog | done <step> | run <step>] [--bump patch|minor|major]",
 	})
 	.allowUnknownOption()
 	.action((opts, { ps }) => {

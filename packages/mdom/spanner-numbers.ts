@@ -2,6 +2,7 @@ import type { MElement } from "./m-element";
 import type { Note } from "./note";
 import { Part } from "./part";
 import { stampOf } from "./read-cache";
+import { onsetsIn } from "./timeline";
 
 type Markers = (note: Note) => (MElement & { number: string })[];
 
@@ -32,6 +33,7 @@ interface KindIndex {
  */
 interface PartIndex {
 	stamp: number;
+	order: readonly Note[];
 	positions: Map<Note, number>;
 	kinds: Map<object, KindIndex>;
 }
@@ -59,7 +61,7 @@ export function allocateSpanNumber<T>(
 		return write("1");
 	}
 	const index = partIndex(part);
-	const kindIndex = kindIndexOf(index, part, kind, existing);
+	const kindIndex = kindIndexOf(index, kind, existing);
 	const from = index.positions.get(first) ?? -1;
 	const to = index.positions.get(last) ?? -1;
 	let candidate = 1;
@@ -82,22 +84,27 @@ function partIndex(part: Part): PartIndex {
 	const stamp = stampOf(part, "subtree");
 	let index = parts.get(part);
 	if (!index || index.stamp !== stamp) {
+		const order: Note[] = [];
 		const positions = new Map<Note, number>();
 		for (const measure of part.measures) {
-			for (const note of measure.notes) {
-				positions.set(note, positions.size);
+			const onsets = onsetsIn(measure);
+			const notes = [...measure.notes].sort(
+				(left, right) => (onsets.get(left) ?? 0) - (onsets.get(right) ?? 0),
+			);
+			for (const note of notes) {
+				positions.set(note, order.length);
+				order.push(note);
 			}
 		}
-		index = { stamp, positions, kinds: new Map() };
+		index = { stamp, order, positions, kinds: new Map() };
 		parts.set(part, index);
 	}
 	return index;
 }
 
-/** Pair each number's markers in document order, as a stray-tolerant reader would. */
+/** Pair each number's markers in onset order, matching Spanner's pairing scan. */
 function kindIndexOf(
 	index: PartIndex,
-	part: Part,
 	kind: object,
 	existing: Markers,
 ): KindIndex {
@@ -107,32 +114,30 @@ function kindIndexOf(
 	}
 	const numbers = new Map<string, NumberIndex>();
 	const open = new Map<string, number>();
-	for (const measure of part.measures) {
-		for (const note of measure.notes) {
-			const position = index.positions.get(note)!;
-			for (const marker of existing(note)) {
-				const type = marker.getAttribute("type");
-				if (type !== "start" && type !== "stop") {
-					continue;
-				}
-				const number = marker.number;
-				let entry = numbers.get(number);
-				if (!entry) {
-					entry = { intervals: [], strayEnd: -Infinity, positions: [] };
-					numbers.set(number, entry);
-				}
-				entry.positions.push(position);
-				if (type === "start") {
-					open.set(number, position);
-					continue;
-				}
-				const start = open.get(number);
-				open.delete(number);
-				if (start === undefined) {
-					entry.strayEnd = position;
-				} else {
-					entry.intervals.push({ start, end: position });
-				}
+	for (let position = 0; position < index.order.length; position++) {
+		const note = index.order[position]!;
+		for (const marker of existing(note)) {
+			const type = marker.getAttribute("type");
+			if (type !== "start" && type !== "stop") {
+				continue;
+			}
+			const number = marker.number;
+			let entry = numbers.get(number);
+			if (!entry) {
+				entry = { intervals: [], strayEnd: -Infinity, positions: [] };
+				numbers.set(number, entry);
+			}
+			entry.positions.push(position);
+			if (type === "start") {
+				open.set(number, position);
+				continue;
+			}
+			const start = open.get(number);
+			open.delete(number);
+			if (start === undefined) {
+				entry.strayEnd = position;
+			} else {
+				entry.intervals.push({ start, end: position });
 			}
 		}
 	}
