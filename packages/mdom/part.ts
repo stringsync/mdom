@@ -14,7 +14,7 @@ import {
 } from "./instrument";
 import { MElement } from "./m-element";
 import { required } from "./m-node";
-import { appendValue, carrySignaturesAfterInto, Measure } from "./measure";
+import { appendValue, Measure } from "./measure";
 import { Note, WRITE_DIVISIONS } from "./note";
 import { memo, stampOf } from "./read-cache";
 import { Score } from "./score";
@@ -513,9 +513,10 @@ export function insertCompleteMeasureAt(part: Part, index: number): Measure {
 	}
 	const numbering = numberingRuns(part);
 	const inserted = part.insertMeasureAt(index);
-	if (previous) {
-		carrySignaturesAfterInto(inserted, previous);
-	} else if (next) {
+	// Inserting at index > 0 relies on MusicXML carry-forward from `previous` so
+	// subsequent edits to earlier bars' key/time/clef signatures propagate cleanly.
+	// Only index 0 needs explicit signatures copied from the displaced first bar.
+	if (!previous && next) {
 		inserted.copySignaturesFrom(next);
 	}
 	if (divisionsBackFrom(inserted, inserted.children.length) === null) {

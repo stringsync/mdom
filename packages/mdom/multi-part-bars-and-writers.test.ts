@@ -19,6 +19,8 @@ describe("Score multi-part and multi-staff bar operations", () => {
 			"2",
 			"3",
 		]);
+		expect(inserted[0]!.childrenNamed("attributes")).toEqual([]);
+		expect(inserted[1]!.childrenNamed("attributes")).toEqual([]);
 		expect(inserted[0]!.getClef()?.sign).toBe("G");
 		expect(inserted[1]!.getClef()?.sign).toBe("F");
 		expect(inserted[0]!.notes[0]!.isMeasureRest).toBe(true);
@@ -139,6 +141,23 @@ describe("Score multi-part and multi-staff bar operations", () => {
 		expect(piano.measures[0]!.staveCount).toBe(2);
 		expect(piano.measures[0]!.getClef("1")?.sign).toBe("G");
 		expect(piano.measures[0]!.getClef("2")?.sign).toBe("F");
+		expect(schemaErrors(doc)).toEqual([]);
+	});
+
+	it("propagates bar 1 key signature changes across an inserted bar without explicit overrides", () => {
+		const { doc, piano } = makeGrandStaffPianoScore();
+
+		const [inserted] = doc.score.insertMeasureAfter(0);
+		expect(inserted!.childrenNamed("attributes")).toEqual([]);
+		expect(inserted!.getKey()?.fifths).toBe(-1);
+		expect(inserted!.getTime()?.beats).toBe("4");
+		expect(inserted!.getClef("1")?.sign).toBe("G");
+		expect(inserted!.getClef("2")?.sign).toBe("F");
+
+		piano.measures[0]!.setKey({ fifths: 2 });
+		expect(inserted!.getKey()?.fifths).toBe(2);
+		expect(piano.measures[2]!.getKey()?.fifths).toBe(2);
+		expect(inserted!.childrenNamed("attributes")).toEqual([]);
 		expect(schemaErrors(doc)).toEqual([]);
 	});
 
@@ -403,7 +422,6 @@ describe("Note.setVoice, Note.setStaff, Measure.addVoice, and Measure.removeVoic
 		b2.setText("end");
 		n2.append(b2);
 
-		// Move n2 to voice "2" on staff "2"
 		n2.setVoice("2", { staff: "2" });
 		expect(n2.voice).toBe("2");
 		expect(n2.staff).toBe("2");

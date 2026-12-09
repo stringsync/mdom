@@ -25,6 +25,7 @@ describe("complete measure edits", () => {
 			"2",
 			"3",
 		]);
+		expect(inserted.childrenNamed("attributes")).toEqual([]);
 		expect(inserted.getClef()?.sign).toBe("G");
 		expect(inserted.getTime()?.beats).toBe("3");
 		expect(inserted.getTime()?.beatType).toBe("4");
@@ -53,8 +54,47 @@ describe("complete measure edits", () => {
 
 		expect(inserted.getTime()?.beats).toBe("5");
 		expect(inserted.getTime()?.beatType).toBe("8");
+		expect(inserted.childrenNamed("attributes")).toEqual([]);
 		expect(inserted.notes[0]!.duration).toBe(10);
 		expect(inserted.notes[0]!.beats).toBe(2.5);
+	});
+
+	it("inherits signatures without stamping attributes so bar 1 changes propagate", () => {
+		const { doc, part, measures } = scoreWithMeasures(["1", "2"]);
+		const bar1 = measures[0]!;
+		bar1.setDivisions(4);
+		bar1.setKey({ fifths: 0 });
+		bar1.setTime({ beats: 4, beatType: 4 });
+		bar1.setClef({ sign: "G", line: 2 });
+
+		const inserted = part.insertMeasureAfter(bar1);
+		expect(inserted.childrenNamed("attributes")).toEqual([]);
+		expect(inserted.getKey()?.fifths).toBe(0);
+		expect(inserted.getTime()?.beats).toBe("4");
+		expect(inserted.getClef()?.sign).toBe("G");
+
+		bar1.setKey({ fifths: 2 });
+		bar1.setTime({ beats: 3, beatType: 4 });
+
+		expect(inserted.getKey()?.fifths).toBe(2);
+		expect(part.measures[2]!.getKey()?.fifths).toBe(2);
+		expect(inserted.getTime()?.beats).toBe("3");
+		expect(part.measures[2]!.getTime()?.beats).toBe("3");
+		expect(inserted.childrenNamed("attributes")).toEqual([]);
+		expect(schemaErrors(doc)).toEqual([]);
+	});
+
+	it("still writes divisions when inserting after a measure with no prior divisions", () => {
+		const { doc, part, measures } = scoreWithMeasures(["1"]);
+		const inserted = part.insertMeasureAfter(measures[0]!);
+
+		const attrs = inserted.childrenNamed("attributes");
+		expect(attrs).toHaveLength(1);
+		expect(attrs[0]!.child("divisions")).not.toBeNull();
+		expect(attrs[0]!.child("key")).toBeNull();
+		expect(attrs[0]!.child("time")).toBeNull();
+		expect(attrs[0]!.child("clef")).toBeNull();
+		expect(schemaErrors(doc)).toEqual([]);
 	});
 
 	it("preserves pickup, suffixed, nonnumeric, and unrelated numeric labels", () => {
