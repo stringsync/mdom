@@ -12,7 +12,17 @@ import type { MNode } from "./m-node";
 import { MText } from "./m-text";
 import { elementFor } from "./registry";
 import type { XmlNode } from "./xml";
-import { isSafeDoctype } from "./xml-syntax";
+import {
+	assertXmlDepth,
+	DEFAULT_MAX_XML_DEPTH,
+	isSafeDoctype,
+} from "./xml-syntax";
+
+/** Options for {@link MDOMParser}. */
+export interface ParseOptions {
+	/** Maximum allowed XML element nesting depth. Defaults to {@link DEFAULT_MAX_XML_DEPTH}. */
+	maxDepth?: number;
+}
 
 /** Parses a MusicXML string into an {@link MDocument} tree of typed nodes. */
 export class MDOMParser {
@@ -22,8 +32,8 @@ export class MDOMParser {
 	 * input has no root element. Repairs barline endings placed after repeats
 	 * by moving them before the repeat, as required by MusicXML.
 	 */
-	parseFromString(xml: string): MDocument {
-		return this.parseXml(xml, null);
+	parseFromString(xml: string, opts: ParseOptions = {}): MDocument {
+		return this.parseXml(xml, null, opts.maxDepth ?? DEFAULT_MAX_XML_DEPTH);
 	}
 
 	/**
@@ -35,8 +45,9 @@ export class MDOMParser {
 	 */
 	async parseFromBlob(
 		blob: Blob,
-		opts: ArchiveOptions = {},
+		opts: ArchiveOptions & ParseOptions = {},
 	): Promise<MDocument> {
+		const maxDepth = opts.maxDepth ?? DEFAULT_MAX_XML_DEPTH;
 		const archive = await ArchiveReader.load(await blob.arrayBuffer(), opts);
 		const container = await archive.text("META-INF/container.xml");
 		if (container === null) {
@@ -44,6 +55,8 @@ export class MDOMParser {
 		}
 		const fullPath = findRootfilePath(
 			xml2js(container, { compact: false }) as unknown as XmlNode,
+			0,
+			maxDepth,
 		);
 		if (!fullPath) {
 			throw new Error("MXL container.xml has no <rootfile>");
@@ -72,10 +85,14 @@ export class MDOMParser {
 				kept.push([normalized, bytes]);
 			}
 		}
-		return this.parseXml(score, new MArchive(kept, normalizedRoot));
+		return this.parseXml(score, new MArchive(kept, normalizedRoot), maxDepth);
 	}
 
-	private parseXml(xml: string, archive: MArchive | null): MDocument {
+	private parseXml(
+		xml: string,
+		archive: MArchive | null,
+		maxDepth: number,
+	): MDocument {
 		const tree = xml2js(xml, { compact: false }) as unknown as XmlNode;
 		const top = tree.elements ?? [];
 		const root = top.find((xmlNode) => xmlNode.type === "element");
@@ -86,7 +103,7 @@ export class MDOMParser {
 			.find((xmlNode) => xmlNode.type === "doctype")
 			?.doctype?.trim();
 		return new MDocument(
-			build(root),
+			build(root, 0, maxDepth),
 			tree.declaration?.attributes ?? null,
 			// An internal subset is dropped rather than rejected: mdom never
 			// applies one, so the document reads the same without it.
@@ -97,12 +114,17 @@ export class MDOMParser {
 }
 
 /** Depth-first search for the first `<rootfile>` element's full-path attribute. */
-function findRootfilePath(node: XmlNode): string | undefined {
+function findRootfilePath(
+	node: XmlNode,
+	depth: number,
+	maxDepth: number,
+): string | undefined {
+	assertXmlDepth(depth, maxDepth);
 	if (node.name === "rootfile") {
 		return node.attributes?.["full-path"];
 	}
 	for (const child of node.elements ?? []) {
-		const found = findRootfilePath(child);
+		const found = findRootfilePath(child, depth + 1, maxDepth);
 		if (found) {
 			return found;
 		}
@@ -111,7 +133,8 @@ function findRootfilePath(node: XmlNode): string | undefined {
 }
 
 /** Build a typed (or plain) element tree from an xml-js node, recursively. */
-function build(node: XmlNode): MElement {
+function build(node: XmlNode, depth: number, maxDepth: number): MElement {
+	assertXmlDepth(depth, maxDepth);
 	const el = elementFor(node.name ?? "");
 
 	// Children are collected and frozen once: appending through mutation paths
@@ -120,7 +143,7 @@ function build(node: XmlNode): MElement {
 	const children: MNode[] = [];
 	for (const child of node.elements ?? []) {
 		if (child.type === "element") {
-			const built = build(child);
+			const built = build(child, depth + 1, maxDepth);
 			// Some exporters put a barline's ending after its repeat. Repair this
 			// on import so the tree itself has the order MusicXML requires.
 			const repeat =

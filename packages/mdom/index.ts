@@ -39,6 +39,35 @@ export { Dynamics } from "./dynamics";
 export { Figure } from "./figure";
 export { FiguredBass } from "./figured-bass";
 export { ForPart, type ForPartSpec } from "./for-part";
+export {
+	type AbcEvents,
+	type AbcOptions,
+	DEFAULT_MAX_ABC_INPUT_BYTES,
+} from "./formats/abc/abc-options";
+export { AbcParser } from "./formats/abc/abc-parser";
+export {
+	type AlphaTexEvents,
+	type AlphaTexLimits,
+	type AlphaTexOptions,
+	DEFAULT_ALPHA_TEX_LIMITS,
+} from "./formats/alphatex/alpha-tex-options";
+export { AlphaTexParser } from "./formats/alphatex/alpha-tex-parser";
+export {
+	type ChordProEvents,
+	type ChordProOptions,
+	DEFAULT_MAX_CHORDPRO_BYTES,
+	DEFAULT_MAX_CHORDPRO_HARMONIES,
+	DEFAULT_MAX_CHORDPRO_LINE_LENGTH,
+	DEFAULT_MAX_CHORDPRO_MEASURES,
+} from "./formats/chordpro/chord-pro-options";
+export { ChordProParser } from "./formats/chordpro/chord-pro-parser";
+export {
+	DEFAULT_MAX_ARCHIVE_ENTRIES,
+	DEFAULT_MAX_XML_DEPTH,
+	type MuseScoreEvents,
+	type MuseScoreOptions,
+	MuseScoreParser,
+} from "./formats/musescore";
 export { FormattedTextElement } from "./formatted-text-element";
 export { Frame, type FrameSpec } from "./frame";
 export { FrameNote, type FrameNoteSpec } from "./frame-note";

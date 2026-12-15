@@ -1,6 +1,6 @@
 {
 	"name": "@stringsync/mdom",
-	"version": "0.9.4",
+	"version": "0.10.0",
 	"type": "module",
 	"license": "MIT AND MPL-2.0",
 	"repository": {

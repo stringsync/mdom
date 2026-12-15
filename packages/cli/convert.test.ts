@@ -227,6 +227,79 @@ describe("convert", () => {
 		).rejects.toThrow(".gpx");
 	});
 
+	it("converts a MuseScore 4 .mscz fixture to MusicXML and MXL", async () => {
+		files.contents.set(
+			"/scores/source.mscz",
+			new Uint8Array(
+				await Bun.file(
+					new URL(
+						"../mdom/formats/musescore/fixtures/v4-score.mscz",
+						import.meta.url,
+					),
+				).arrayBuffer(),
+			),
+		);
+		await convert({
+			...opts,
+			input: "source.mscz",
+			output: "result.musicxml",
+		});
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/result.musicxml")),
+		);
+
+		expect(doc.score.workTitle).toBe("Clean Room Sample");
+		expect(doc.score.parts.length).toBe(4);
+
+		await convert({
+			...opts,
+			input: "source.mscz",
+			output: "result.mxl",
+		});
+		const mxlDoc = await new MDOMParser().parseFromBlob(
+			new Blob([await files.read("/scores/result.mxl")]),
+		);
+		expect(mxlDoc.score.workTitle).toBe("Clean Room Sample");
+	});
+
+	it("converts a MuseScore 3 .mscx fixture to MusicXML", async () => {
+		files.contents.set(
+			"/scores/source.mscx",
+			new Uint8Array(
+				await Bun.file(
+					new URL(
+						"../mdom/formats/musescore/fixtures/v3-score.mscx",
+						import.meta.url,
+					),
+				).arrayBuffer(),
+			),
+		);
+		await convert({
+			...opts,
+			input: "source.mscx",
+			output: "result.musicxml",
+		});
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/result.musicxml")),
+		);
+
+		expect(doc.score.workTitle).toBe("Clean Room V3 Fixture");
+		expect(doc.score.parts.length).toBe(4);
+	});
+
+	it("refuses to write .mscz and .mscx", async () => {
+		files.contents.set(
+			"/scores/song.musicxml",
+			new TextEncoder().encode("<score-partwise/>"),
+		);
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "song.mscz" }),
+		).rejects.toThrow(".mscz");
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "song.mscx" }),
+		).rejects.toThrow(".mscx");
+	});
+
 	it("converts an independent Guitar Pro fixture to compressed MusicXML", async () => {
 		const bytes = new Uint8Array(
 			await Bun.file(
@@ -383,5 +456,194 @@ describe("convert", () => {
 
 		expect(doc.score.parts[0]!.measures[0]!.notes[0]!.pitch?.step).toBe("C");
 		expect(doc.score.parts[0]!.measures[0]!.notes.length).toBe(1);
+	});
+
+	it("converts ChordPro .cho, .chopro, and .crd files to MusicXML and MXL", async () => {
+		const chart = new TextEncoder().encode(
+			"{title: Campfire}\n{key: G}\n[G]Hello [C]world\n",
+		);
+		const results: Array<[string | null, string | undefined]> = [];
+		for (const ext of [".cho", ".chopro", ".crd"]) {
+			files.contents.set(`/scores/song${ext}`, chart);
+			await convert({
+				...opts,
+				input: `song${ext}`,
+				output: `out-${ext.slice(1)}.musicxml`,
+			});
+			const doc = new MDOMParser().parseFromString(
+				new TextDecoder().decode(
+					await files.read(`/scores/out-${ext.slice(1)}.musicxml`),
+				),
+			);
+			results.push([
+				doc.score.title,
+				doc.score.parts[0]!.measures[0]!.harmonies[0]!.root?.step,
+			]);
+		}
+		await convert({ ...opts, input: "song.cho", output: "out.mxl" });
+		const mxlDoc = await new MDOMParser().parseFromBlob(
+			new Blob([await files.read("/scores/out.mxl")]),
+		);
+
+		expect(results).toEqual([
+			["Campfire", "G"],
+			["Campfire", "G"],
+			["Campfire", "G"],
+		]);
+		expect(mxlDoc.score.title).toBe("Campfire");
+	});
+
+	it("forwards omitUnsupported to ChordPro conversion and refuses to write ChordPro outputs", async () => {
+		files.contents.set(
+			"/scores/with-include.cho",
+			new TextEncoder().encode("{include: /etc/passwd}\n[C]Safe\n"),
+		);
+		expect(
+			convert({
+				...opts,
+				input: "with-include.cho",
+				output: "safe.musicxml",
+			}),
+		).rejects.toThrow("{include}");
+
+		await convert({
+			...opts,
+			input: "with-include.cho",
+			output: "safe.musicxml",
+			omitUnsupported: true,
+		});
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/safe.musicxml")),
+		);
+		expect(doc.score.parts[0]!.measures[0]!.harmonies[0]!.root?.step).toBe("C");
+
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "out.cho" }),
+		).rejects.toThrow("ChordPro is input only");
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "out.chopro" }),
+		).rejects.toThrow("ChordPro is input only");
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "out.crd" }),
+		).rejects.toThrow("ChordPro is input only");
+	});
+
+	it("converts an alphaTex fixture to MusicXML and MXL", async () => {
+		const bytes = new Uint8Array(
+			await Bun.file(
+				new URL(
+					"../mdom/fixtures/alphatex/guitar-techniques.atex",
+					import.meta.url,
+				),
+			).arrayBuffer(),
+		);
+		files.contents.set("/scores/etude.atex", bytes);
+
+		await convert({
+			...opts,
+			input: "etude.atex",
+			output: "etude.musicxml",
+		});
+		const fromXml = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/etude.musicxml")),
+		);
+		expect(fromXml.score.title).toBe("Cedar Ridge Etude");
+		expect(fromXml.score.parts[0]!.measures.length).toBe(5);
+
+		await convert({
+			...opts,
+			input: "etude.atex",
+			output: "etude.mxl",
+		});
+		const fromMxl = await new MDOMParser().parseFromBlob(
+			new Blob([await files.read("/scores/etude.mxl")]),
+		);
+		expect(fromMxl.score.title).toBe("Cedar Ridge Etude");
+	});
+
+	it("forwards omitUnsupported when converting alphaTex", async () => {
+		files.contents.set(
+			"/scores/custom.atex",
+			new TextEncoder().encode('\\customMeta "x" . :4 0.6{unknownFx} 2.6 |'),
+		);
+
+		expect(
+			convert({
+				...opts,
+				input: "custom.atex",
+				output: "custom.musicxml",
+			}),
+		).rejects.toThrow("Unsupported alphaTex");
+
+		await convert({
+			...opts,
+			input: "custom.atex",
+			output: "custom.musicxml",
+			omitUnsupported: true,
+		});
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/custom.musicxml")),
+		);
+		expect(doc.score.parts[0]!.measures[0]!.notes.length).toBe(2);
+	});
+
+	it("rejects writing alphaTex as an output format", () => {
+		expect(convert({ ...opts, output: "song.atex" })).rejects.toThrow(
+			"Writing .atex (alphaTex) is not supported",
+		);
+		expect(files.contents.has("/scores/song.atex")).toBe(false);
+	});
+
+	it("converts an ABC file to MusicXML and MXL", async () => {
+		const abc = [
+			"X:1",
+			"T:Irish Washerwoman",
+			"M:6/8",
+			"L:1/8",
+			"K:G",
+			"BGG DGG | BGB dcB |",
+		].join("\n");
+		files.contents.set("/scores/reel.abc", new TextEncoder().encode(abc));
+
+		await convert({ ...opts, input: "reel.abc", output: "reel.musicxml" });
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/reel.musicxml")),
+		);
+		expect(doc.score.title).toBe("Irish Washerwoman");
+		expect(doc.score.parts[0]!.measures.length).toBe(2);
+		expect(doc.score.parts[0]!.measures[0]!.getKey()?.fifths).toBe(1);
+
+		await convert({ ...opts, input: "reel.abc", output: "reel.mxl" });
+		const fromMxl = await new MDOMParser().parseFromBlob(
+			new Blob([await files.read("/scores/reel.mxl")]),
+		);
+		expect(fromMxl.score.title).toBe("Irish Washerwoman");
+	});
+
+	it("rejects writing to .abc as an output format", async () => {
+		expect(
+			convert({ ...opts, input: "song.musicxml", output: "song.abc" }),
+		).rejects.toThrow("Writing .abc (ABC notation) is not supported");
+		expect(files.contents.has("/scores/song.abc")).toBe(false);
+	});
+
+	it("forwards omitUnsupported to the ABC parser", async () => {
+		const abc = "X:1\nM:4/4\nL:1/4\nK:C\n!unknownmark! C D E F |";
+		files.contents.set("/scores/song.abc", new TextEncoder().encode(abc));
+
+		expect(
+			convert({ ...opts, input: "song.abc", output: "out.musicxml" }),
+		).rejects.toThrow("Unsupported ABC feature");
+
+		await convert({
+			...opts,
+			input: "song.abc",
+			output: "out.musicxml",
+			omitUnsupported: true,
+		});
+		const doc = new MDOMParser().parseFromString(
+			new TextDecoder().decode(await files.read("/scores/out.musicxml")),
+		);
+		expect(doc.score.parts[0]!.measures[0]!.notes.length).toBe(4);
 	});
 });

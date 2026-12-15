@@ -1,0 +1,21 @@
+// Freshly authored clean-room fixture covering guitar tablature, notation+tab, and core techniques.
+\title "Cedar Ridge Etude"
+\subtitle "Study in E Minor"
+\artist "Clean Room Author"
+\tempo 116 "Moderato"
+\ts 4 4
+\ks Em
+.
+\track "Lead Guitar" "Gtr."
+\instrument "Electric Guitar Clean"
+\tuning E4 B3 G3 D3 A2 E2
+\capo 2
+\staff { score tabs }
+\lyrics "Ce-dar ridge at dusk"
+
+\ro \section "A"
+:8 0.6{dy mf ch "Em" txt "Let ring" lr} 2.5{h} 3.5{p} 2.5 0.4{pm} 2.4{pm} 2.3{v} 0.3 |
+:4 5.3{b (0 4 0)} 7.3{sl} 9.3{v} 12.1{nh} |
+:8 3.2{tu 3} 5.2{tu 3} 7.2{tu 3} :4 5.1{ah} (0.1 0.2 0.3 2.4 2.5 0.6).2{ad ch "Em" dy f} |
+\ae 1 :4 x.6 2.5{ss} 4.5 -.5{fermata} \rc 2 |
+\ae 2 (0.1 1.2 0.3 2.4 3.5).1{au ch "C" dy ff} |

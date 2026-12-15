@@ -1,0 +1,25 @@
+// Freshly authored clean-room fixture covering pitched notation, grand staff, voices, and lyrics.
+\title "Autumn Waltz"
+\artist "Clean Room Composer"
+\music "Clean Room Composer"
+\words "Clean Room Lyricist"
+\copyright "2026 Clean Room"
+\tempo 108
+\ts 3 4
+\ks Eb
+.
+\track "Piano" "Pno."
+\instrument piano
+\staff { score }
+\clef G2
+\tuning piano
+\lyrics "Au-tumn leaves+fall slow-ly down"
+:4 Eb4{dy p ch "Eb"} G4 Bb4 |
+:8 C5{tu 3} Bb4{tu 3} G4{tu 3} :2 F4{st} |
+(Eb4 G4 Bb4).2{d ch "Eb/G" dy mf} |
+\staff { score }
+\clef F4
+\tuning piano
+:2 Eb3 :4 G3 |
+:2 Ab2 :4 Bb2 |
+:2{d} Eb3 |

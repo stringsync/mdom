@@ -4,12 +4,20 @@ import { MElement } from "./m-element";
 import type { MNode } from "./m-node";
 import { MText } from "./m-text";
 import {
+	assertXmlDepth,
+	DEFAULT_MAX_XML_DEPTH,
 	escapeXmlAttribute,
 	escapeXmlCData,
 	escapeXmlText,
 } from "./xml-syntax";
 
 const INDENT = "  ";
+
+/** Options for {@link MusicXMLSerializer}. */
+export interface SerializeOptions {
+	/** Maximum allowed XML element nesting depth. Defaults to {@link DEFAULT_MAX_XML_DEPTH}. */
+	maxDepth?: number;
+}
 
 /**
  * Serializes an {@link MDocument} back to a MusicXML string. The output is
@@ -18,7 +26,8 @@ const INDENT = "  ";
  * become markup. Throws if a value holds a character XML cannot represent.
  */
 export class MusicXMLSerializer {
-	serializeToString(doc: MDocument): string {
+	serializeToString(doc: MDocument, opts: SerializeOptions = {}): string {
+		const maxDepth = opts.maxDepth ?? DEFAULT_MAX_XML_DEPTH;
 		const lines: string[] = [];
 		if (doc.declaration) {
 			lines.push(`<?xml${this.attributes(doc.declaration)}?>`);
@@ -26,11 +35,12 @@ export class MusicXMLSerializer {
 		if (doc.doctype) {
 			lines.push(`<!DOCTYPE ${doc.doctype}>`);
 		}
-		lines.push(this.element(doc.root, 0));
+		lines.push(this.element(doc.root, 0, maxDepth));
 		return lines.join("\n");
 	}
 
-	private element(element: MElement, depth: number): string {
+	private element(element: MElement, depth: number, maxDepth: number): string {
+		assertXmlDepth(depth, maxDepth);
 		const open = `<${element.tag}${this.attributes(element.attributes)}`;
 		const children = element.children;
 		if (
@@ -43,20 +53,25 @@ export class MusicXMLSerializer {
 		// added between child elements, never beside text or CDATA.
 		const indented = children.every((child) => child instanceof MElement);
 		const body = children
-			.map((child) => this.child(child, depth + 1, indented))
+			.map((child) => this.child(child, depth + 1, maxDepth, indented))
 			.join("");
 		const close = indented ? `\n${INDENT.repeat(depth)}` : "";
 		return `${open}>${body}${close}</${element.tag}>`;
 	}
 
-	private child(node: MNode, depth: number, indented: boolean): string {
+	private child(
+		node: MNode,
+		depth: number,
+		maxDepth: number,
+		indented: boolean,
+	): string {
 		if (node instanceof MText) {
 			return escapeXmlText(node.value);
 		}
 		if (node instanceof MCData) {
 			return escapeXmlCData(node.value);
 		}
-		const element = this.element(node as MElement, depth);
+		const element = this.element(node as MElement, depth, maxDepth);
 		return indented ? `\n${INDENT.repeat(depth)}${element}` : element;
 	}
 

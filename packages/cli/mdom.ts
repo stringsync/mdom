@@ -39,7 +39,7 @@ mdom
 mdom
 	.command("convert")
 	.description(
-		"convert between MusicXML (.musicxml/.xml), MXL (.mxl), and Guitar Pro 7/8 (.gp); reads Guitar Pro 3-6 (.gp3/.gp4/.gp5/.gpx)",
+		"convert between MusicXML (.musicxml/.xml), MXL (.mxl), and Guitar Pro 7/8 (.gp); reads Guitar Pro 3-6 (.gp3/.gp4/.gp5/.gpx), ABC (.abc), ChordPro (.cho/.chopro/.crd), alphaTex (.atex), and MuseScore 3-4 (.mscz/.mscx)",
 	)
 	.option("input", z.string(), {
 		description: "input score path; extension selects the format",

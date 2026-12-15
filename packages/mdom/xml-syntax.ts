@@ -20,12 +20,22 @@ const DOCTYPE = new RegExp(
 	"u",
 );
 
+/** Default maximum element nesting depth allowed when parsing, cloning, or serializing XML. */
+export const DEFAULT_MAX_XML_DEPTH = 256;
+
+/** Throws if `depth` exceeds `maxDepth`. */
+export function assertXmlDepth(depth: number, maxDepth: number): void {
+	if (depth > maxDepth) {
+		throw new Error(`mdom: XML nesting depth exceeds maximum (${maxDepth})`);
+	}
+}
+
 /** The XML declaration's pseudo-attributes and the values each may take. */
-const DECLARATION: Record<string, RegExp> = {
-	version: /^1\.[0-9]+$/,
-	encoding: /^[A-Za-z][A-Za-z0-9._-]*$/,
-	standalone: /^(?:yes|no)$/,
-};
+const DECLARATION: ReadonlyMap<string, RegExp> = new Map([
+	["version", /^1\.[0-9]+$/],
+	["encoding", /^[A-Za-z][A-Za-z0-9._-]*$/],
+	["standalone", /^(?:yes|no)$/],
+]);
 
 /** Throws unless `name` is a valid XML element or attribute name. */
 export function assertXmlName(name: string, what: string): void {
@@ -74,7 +84,7 @@ export function assertXmlDeclaration(
 	declaration: Readonly<Record<string, string>>,
 ): void {
 	for (const [name, value] of Object.entries(declaration)) {
-		if (!DECLARATION[name]?.test(value)) {
+		if (!DECLARATION.get(name)?.test(value)) {
 			throw new Error(
 				`mdom: invalid XML declaration ${name}=${JSON.stringify(value)}`,
 			);

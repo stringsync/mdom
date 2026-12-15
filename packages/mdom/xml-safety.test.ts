@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import { MArchive, mimeTypeForPath } from "./m-archive";
 import { MCData } from "./m-cdata";
 import { MDocument } from "./m-document";
 import { MDOMParser } from "./m-dom-parser";
 import { MElement } from "./m-element";
 import { MText } from "./m-text";
 import { MusicXMLSerializer } from "./music-xml-serializer";
+import { cloneElement } from "./registry";
 import { Score } from "./score";
 
 describe("XML safety", () => {
@@ -145,6 +147,77 @@ describe("XML safety", () => {
 		expect(
 			() => new MDocument(new Score(), { version: "1.0", onload: "x" }),
 		).toThrow("invalid XML declaration");
+	});
+
+	it("rejects a prototype-named XML declaration attribute cleanly", () => {
+		expect(
+			() => new MDocument(new Score(), { version: "1.0", constructor: "x" }),
+		).toThrow("invalid XML declaration");
+	});
+
+	it("parses prototype-named XML tags as plain MElement nodes", () => {
+		const doc = parser.parseFromString(
+			"<score-partwise><constructor/><toString/><valueOf/></score-partwise>",
+		);
+
+		expect(doc.root.children.map((child) => (child as MElement).tag)).toEqual([
+			"constructor",
+			"toString",
+			"valueOf",
+		]);
+		expect(doc.root.children).toEqual([
+			expect.any(MElement),
+			expect.any(MElement),
+			expect.any(MElement),
+		]);
+	});
+
+	it("returns null for unset prototype-named attributes", () => {
+		const fresh = new MElement("note");
+		expect(fresh.getAttribute("toString")).toBeNull();
+		expect(fresh.getAttribute("constructor")).toBeNull();
+		expect(fresh.getAttribute("valueOf")).toBeNull();
+
+		fresh.setAttribute("id", "n1");
+		expect(fresh.getAttribute("toString")).toBeNull();
+		expect(fresh.getAttribute("constructor")).toBeNull();
+
+		const parsed = parser.parseFromString('<note id="n1"/>').root;
+		expect(parsed.getAttribute("toString")).toBeNull();
+		expect(parsed.getAttribute("constructor")).toBeNull();
+	});
+
+	it("returns null MIME type for prototype-named archive extensions", () => {
+		expect(mimeTypeForPath("file.toString")).toBeNull();
+		expect(mimeTypeForPath("dir/file.constructor")).toBeNull();
+		expect(mimeTypeForPath("file.valueOf")).toBeNull();
+
+		const archive = new MArchive([
+			["asset.toString", new Uint8Array([1, 2, 3])],
+			["asset.constructor", new Uint8Array([4, 5, 6])],
+		]);
+		expect(archive.get("asset.toString")?.mimeType).toBeNull();
+		expect(archive.get("asset.constructor")?.mimeType).toBeNull();
+	});
+
+	it("caps XML nesting depth when parsing", () => {
+		const depth = 300;
+		const xml = `${"<a>".repeat(depth)}<b/>${"</a>".repeat(depth)}`;
+		expect(() => parser.parseFromString(xml)).toThrow(/nesting depth/i);
+	});
+
+	it("caps element nesting depth when cloning and serializing", () => {
+		const root = new MElement("a");
+		let cur = root;
+		for (let i = 0; i < 300; i++) {
+			const next = new MElement("a");
+			cur.append(next);
+			cur = next;
+		}
+		expect(() => cloneElement(root)).toThrow(/nesting depth/i);
+		expect(() => serializer.serializeToString(new MDocument(root))).toThrow(
+			/nesting depth/i,
+		);
 	});
 });
 

@@ -1,0 +1,20 @@
+// Freshly authored clean-room fixture covering multi-track Drop D guitar + 4-string bass and mid-score changes.
+\title "Iron Foundry Groove"
+\tempo 128
+\ts 4 4
+\ks D
+.
+\track "Rhythm Guitar" "R.Gtr"
+\instrument "Overdriven Guitar"
+\tuning E4 B3 G3 D3 A2 D2
+\staff { tabs }
+:8 0.6{pm dy f}*4 (0.6 0.5 0.4).2{ac ch "D5"} |
+\ts 3 4 \tempo 136
+:4 3.6{b (0 2)} 5.6{v} r |
+
+\track "Electric Bass" "Bass"
+\instrument bass
+\tuning G2 D2 A1 E1
+\staff { tabs }
+:4 0.4{dy f}*2 2.4 3.4 |
+:4 3.4 5.4 r |

@@ -11,35 +11,35 @@ export interface ArchiveEntry {
 	readonly mimeType: string | null;
 }
 
-const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
-	avif: "image/avif",
-	bmp: "image/bmp",
-	eps: "application/postscript",
-	gif: "image/gif",
-	ico: "image/x-icon",
-	jpeg: "image/jpeg",
-	jpg: "image/jpeg",
-	json: "application/json",
-	mid: "audio/midi",
-	midi: "audio/midi",
-	mp3: "audio/mpeg",
-	musicxml: "application/vnd.recordare.musicxml+xml",
-	ogg: "audio/ogg",
-	otf: "font/otf",
-	pdf: "application/pdf",
-	png: "image/png",
-	ps: "application/postscript",
-	svg: "image/svg+xml",
-	tif: "image/tiff",
-	tiff: "image/tiff",
-	ttf: "font/ttf",
-	txt: "text/plain",
-	wav: "audio/wav",
-	webp: "image/webp",
-	woff: "font/woff",
-	woff2: "font/woff2",
-	xml: "application/xml",
-};
+const MIME_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+	["avif", "image/avif"],
+	["bmp", "image/bmp"],
+	["eps", "application/postscript"],
+	["gif", "image/gif"],
+	["ico", "image/x-icon"],
+	["jpeg", "image/jpeg"],
+	["jpg", "image/jpeg"],
+	["json", "application/json"],
+	["mid", "audio/midi"],
+	["midi", "audio/midi"],
+	["mp3", "audio/mpeg"],
+	["musicxml", "application/vnd.recordare.musicxml+xml"],
+	["ogg", "audio/ogg"],
+	["otf", "font/otf"],
+	["pdf", "application/pdf"],
+	["png", "image/png"],
+	["ps", "application/postscript"],
+	["svg", "image/svg+xml"],
+	["tif", "image/tiff"],
+	["tiff", "image/tiff"],
+	["ttf", "font/ttf"],
+	["txt", "text/plain"],
+	["wav", "audio/wav"],
+	["webp", "image/webp"],
+	["woff", "font/woff"],
+	["woff2", "font/woff2"],
+	["xml", "application/xml"],
+]);
 
 const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
@@ -176,7 +176,7 @@ export function mimeTypeForPath(path: string): string | null {
 		return null;
 	}
 	const ext = basename.slice(dot + 1).toLowerCase();
-	return MIME_BY_EXTENSION[ext] ?? null;
+	return MIME_BY_EXTENSION.get(ext) ?? null;
 }
 
 function resolveRelativePath(

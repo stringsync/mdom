@@ -59,7 +59,7 @@ export class MElement extends MNode {
 			element.initParsed(attributes, children);
 	}
 
-	private attrs: Record<string, string> = {};
+	private attrs: Record<string, string> = Object.create(null);
 	private _children: readonly MNode[] = Object.freeze([]);
 
 	/** Throws if `tag` is not a valid XML name. */
@@ -136,14 +136,14 @@ export class MElement extends MNode {
 			Object.entries(this.attrs).flat(),
 			entries.flat(),
 			(value) => {
-				const attrs: [string, string][] = [];
+				const attrs: Record<string, string> = Object.create(null);
 				for (let i = 0; i < value.length; i += 2) {
-					attrs.push([
-						required(value[i], "attribute name"),
-						required(value[i + 1], "attribute value"),
-					]);
+					attrs[required(value[i], "attribute name")] = required(
+						value[i + 1],
+						"attribute value",
+					);
 				}
-				this.attrs = Object.fromEntries(attrs);
+				this.attrs = attrs;
 			},
 		);
 	}
@@ -158,7 +158,7 @@ export class MElement extends MNode {
 		children: MNode[],
 	): void {
 		if (attributes) {
-			const attrs: Record<string, string> = {};
+			const attrs: Record<string, string> = Object.create(null);
 			for (const [name, value] of Object.entries(attributes)) {
 				assertXmlName(name, "attribute");
 				attrs[name] = value;
