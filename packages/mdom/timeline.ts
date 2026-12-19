@@ -56,13 +56,7 @@ export function onsetsIn(measure: Measure): Map<MElement, number> {
 	return onsets;
 }
 
-/**
- * Divisions elapsed at the end of the measure's content: the furthest the fold
- * reaches, across every voice. Not the same as {@link writeCursor}, which is
- * where the cursor *finishes*, a measure ending with a `<backup>` leaves that
- * behind the content. Callers divide by divisions in effect to get beats.
- */
-export function contentEnd(measure: Measure): number {
+function measurePositions(measure: Measure) {
 	let cursor = 0;
 	let end = 0;
 	for (const node of measure.children) {
@@ -84,7 +78,17 @@ export function contentEnd(measure: Measure): number {
 		}
 		end = Math.max(end, cursor);
 	}
-	return end;
+	return { end, cursor };
+}
+
+/**
+ * Divisions elapsed at the end of the measure's content: the furthest the fold
+ * reaches, across every voice. Not the same as {@link writeCursor}, which is
+ * where the cursor *finishes*, a measure ending with a `<backup>` leaves that
+ * behind the content. Callers divide by divisions in effect to get beats.
+ */
+export function contentEnd(measure: Measure): number {
+	return measurePositions(measure).end;
 }
 
 /**
@@ -92,24 +96,7 @@ export function contentEnd(measure: Measure): number {
  * order, where the next appended note lands unless an onset says otherwise.
  */
 export function writeCursor(measure: Measure): number {
-	let cursor = 0;
-	for (const node of measure.children) {
-		if (!(node instanceof MElement)) {
-			continue;
-		}
-		if (node.tag === "backup") {
-			cursor -= Number(node.child("duration")?.text ?? 0);
-		} else if (node.tag === "forward") {
-			cursor += Number(node.child("duration")?.text ?? 0);
-		} else if (
-			node instanceof Note &&
-			node.child("chord") === null &&
-			node.child("grace") === null
-		) {
-			cursor += node.duration ?? 0;
-		}
-	}
-	return cursor;
+	return measurePositions(measure).cursor;
 }
 
 /**

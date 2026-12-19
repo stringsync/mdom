@@ -1333,7 +1333,8 @@ function sortAttributeChildren(block: MElement): void {
 	}
 }
 
-function firstTrailingRightBarline(measure: Measure): MElement | null {
+/** Find the first trailing non-left barline, or return null to append at measure end. */
+export function firstTrailingRightBarline(measure: Measure): MElement | null {
 	let anchor: MElement | null = null;
 	for (let index = measure.children.length - 1; index >= 0; index--) {
 		const node = measure.children[index];

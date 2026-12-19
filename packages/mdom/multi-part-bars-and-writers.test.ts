@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { Barline } from "./barline";
 import { MDocument } from "./m-document";
+import { MDOMParser } from "./m-dom-parser";
 import { MElement } from "./m-element";
 import { schemaErrors } from "./music-xml-schema";
+import { MusicXMLSerializer } from "./music-xml-serializer";
+import { Note } from "./note";
 
 describe("Score multi-part and multi-staff bar operations", () => {
 	it("inserts and removes synchronized bars across a multi-part score", () => {
@@ -358,6 +362,97 @@ describe("Beat-placed directions and Direction in-place mutators", () => {
 });
 
 describe("Note.setVoice, Note.setStaff, Measure.addVoice, and Measure.removeVoice", () => {
+	it("adds a measure rest with consecutive closing barlines and preserves onsets", () => {
+		const { doc, measure } = makeThreeNoteMeasure();
+		measure.addBarline({ location: "right", barStyle: "light-light" });
+		measure.addBarline({ location: "right", barStyle: "light-heavy" });
+
+		measure.addVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			["C", "1", 0],
+			["D", "1", 1],
+			["E", "1", 2],
+			["rest", "2", 0],
+			"light-light",
+			"light-heavy",
+		]);
+	});
+
+	it("moves a note into an empty voice with consecutive closing barlines and preserves onsets", () => {
+		const { doc, measure, middle } = makeThreeNoteMeasure();
+		measure.addBarline({ location: "right", barStyle: "light-light" });
+		measure.addBarline({ location: "right", barStyle: "light-heavy" });
+
+		middle.setVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			["C", "1", 0],
+			["E", "1", 2],
+			["D", "2", 1],
+			"light-light",
+			"light-heavy",
+		]);
+	});
+
+	it("adds a measure rest with an omitted barline location and preserves onsets", () => {
+		const { doc, measure } = makeThreeNoteMeasure();
+		measure.addBarline({ barStyle: "regular" });
+
+		measure.addVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			["C", "1", 0],
+			["D", "1", 1],
+			["E", "1", 2],
+			["rest", "2", 0],
+			"regular",
+		]);
+	});
+
+	it("moves a note into an empty voice with an omitted barline location and preserves onsets", () => {
+		const { doc, measure, middle } = makeThreeNoteMeasure();
+		measure.addBarline({ barStyle: "regular" });
+
+		middle.setVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			["C", "1", 0],
+			["E", "1", 2],
+			["D", "2", 1],
+			"regular",
+		]);
+	});
+
+	it("adds a measure rest with only a left barline and preserves onsets", () => {
+		const { doc, measure } = makeThreeNoteMeasure();
+		measure.addBarline({ location: "left", barStyle: "heavy-light" });
+
+		measure.addVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			"heavy-light",
+			["C", "1", 0],
+			["D", "1", 1],
+			["E", "1", 2],
+			["rest", "2", 0],
+		]);
+	});
+
+	it("moves a note into an empty voice with only a left barline and preserves onsets", () => {
+		const { doc, measure, middle } = makeThreeNoteMeasure();
+		measure.addBarline({ location: "left", barStyle: "heavy-light" });
+
+		middle.setVoice("2");
+
+		expect(serializedOrder(doc)).toEqual([
+			"heavy-light",
+			["C", "1", 0],
+			["E", "1", 2],
+			["D", "2", 1],
+		]);
+	});
+
 	it("adds and removes voices on single-staff and grand-staff measures preserving timeline", () => {
 		const { doc, piano } = makeGrandStaffPianoScore();
 		const m1 = piano.measures[0]!;
@@ -467,6 +562,35 @@ describe("Note.setVoice, Note.setStaff, Measure.addVoice, and Measure.removeVoic
 		expect(schemaErrors(doc)).toEqual([]);
 	});
 });
+
+function makeThreeNoteMeasure() {
+	const doc = MDocument.empty();
+	const measure = doc.score.addPart({ id: "P1", name: "Violin" }).addMeasure();
+	measure.setDivisions(4);
+	measure.setTime({ beats: 3, beatType: 4 });
+	const voice = measure.getOrCreateVoice("1");
+	voice.addNote({ step: "C", octave: 5, type: "quarter" });
+	const middle = voice.addNote({ step: "D", octave: 5, type: "quarter" });
+	voice.addNote({ step: "E", octave: 5, type: "quarter" });
+	return { doc, measure, middle };
+}
+
+function serializedOrder(doc: MDocument) {
+	const xml = new MusicXMLSerializer().serializeToString(doc);
+	const saved = new MDOMParser().parseFromString(xml).score.parts[0]!
+		.measures[0]!;
+	return saved.children
+		.filter((child) => child instanceof Note || child instanceof Barline)
+		.map((child) =>
+			child instanceof Barline
+				? child.barStyle
+				: [
+						child.isMeasureRest ? "rest" : child.pitch?.step,
+						child.voice,
+						child.measureBeat,
+					],
+		);
+}
 
 function makeDuoScore() {
 	const doc = MDocument.empty();

@@ -52,16 +52,6 @@ export function fontOf(element: MElement | null | undefined): Font {
 	};
 }
 
-/** Whether any font attribute is present. */
-export function hasFont(font: Font): boolean {
-	return (
-		font.family !== null ||
-		font.size !== null ||
-		font.style !== null ||
-		font.weight !== null
-	);
-}
-
 /**
  * Replace the font attributes of `element` with `spec`: fields it omits are
  * removed, so they inherit again. Null removes them all.

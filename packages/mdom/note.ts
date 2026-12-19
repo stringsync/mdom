@@ -18,7 +18,7 @@ import { Key } from "./key";
 import { buildLyric, Lyric, type LyricSpec } from "./lyric";
 import { MElement } from "./m-element";
 import { required } from "./m-node";
-import { appendValue, Measure } from "./measure";
+import { appendValue, firstTrailingRightBarline, Measure } from "./measure";
 import {
 	buildOctaveShiftDirection,
 	type OctaveShift,
@@ -2395,22 +2395,6 @@ function writeNoteVoice(note: Note, voiceId: string): void {
 				child instanceof MElement && AFTER_VOICE_ON_NOTE.has(child.tag),
 		) ?? null,
 	);
-}
-
-function firstTrailingRightBarline(measure: Measure): MElement | null {
-	let anchor: MElement | null = null;
-	for (let index = measure.children.length - 1; index >= 0; index--) {
-		const node = measure.children[index];
-		if (!(node instanceof MElement)) {
-			continue;
-		}
-		if (node.tag === "barline" && node.getAttribute("location") !== "left") {
-			anchor = node;
-		} else {
-			break;
-		}
-	}
-	return anchor;
 }
 
 /** `<note>` children the schema puts after `<accidental>`. */
