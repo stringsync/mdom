@@ -117,7 +117,8 @@ describe("MDOMParser", () => {
 			elementChildren.map((mElement) => (mElement as MElement).tag),
 		).toEqual(["type"]);
 
-		expect(note?.type).toBe("  whole  ");
+		expect(note?.child("type")?.text).toBe("  whole  ");
+		expect(note?.type).toBe("whole");
 	});
 
 	it("preserves CDATA sections through a parse + serialize round trip", () => {

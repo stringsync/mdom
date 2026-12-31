@@ -6,9 +6,10 @@ import { onsetOf } from "./timeline";
 import type { Voice } from "./voice";
 
 /**
- * Clean up beams, ties, slurs, and tuplets before removing or overwriting
- * `notes` in `voice`. Must be called while `notes` are still attached to the
- * document so partner lookups and voice ordering resolve accurately.
+ * Clean up beams, ties, slurs, tuplets, and guitar/line spanners before
+ * removing or overwriting `notes` in `voice`. Must be called while `notes` are
+ * still attached to the document so partner lookups and voice ordering resolve
+ * accurately.
  */
 export function cleanupSpansForRemoval(
 	voice: Voice,
@@ -23,12 +24,26 @@ export function cleanupSpansForRemoval(
 	for (const note of removed) {
 		unlinkAllTies(note);
 		unlinkAllTuplets(note);
+		unlinkAllGuitarLineSpanners(note);
 	}
 }
 
 /**
- * Clean up beams and outgoing ties before resizing `notes` (a note or chord)
- * in place. Incoming ties and slurs stay intact because the onset is unchanged.
+ * Clean up ties, slurs, tuplets, and guitar/line spanners attached to a single
+ * chord member being removed while the rest of the chord survives.
+ */
+export function cleanupSpansForChordMemberRemoval(note: Note): void {
+	cleanupSlursForRemoval(new Set([note]));
+	unlinkAllTies(note);
+	unlinkAllTuplets(note);
+	unlinkAllGuitarLineSpanners(note);
+}
+
+/**
+ * Clean up beams, outgoing ties, and outgoing guitar/line spanners before
+ * resizing `notes` (a note or chord) in place. Incoming ties, incoming
+ * guitar/line spanners, single-note vibrato, and slurs stay intact because the
+ * onset is unchanged.
  */
 export function cleanupSpansForResize(
 	voice: Voice,
@@ -40,13 +55,15 @@ export function cleanupSpansForResize(
 	cleanupBeams(voice, new Set(notes));
 	for (const note of notes) {
 		unlinkOutgoingTies(note);
+		unlinkOutgoingGuitarLineSpanners(note);
 	}
 }
 
 /**
- * Clean up beams and incoming ties before trimming the start of `notes`
- * (when a preceding edit partially overlaps them and shifts their onset later).
- * Outgoing ties stay intact because the end of the note does not move.
+ * Clean up beams, incoming ties, and incoming guitar/line spanners before
+ * trimming the start of `notes` (when a preceding edit partially overlaps them
+ * and shifts their onset later). Outgoing ties and spanners stay intact because
+ * the end of the note does not move.
  */
 export function cleanupSpansForTrimStart(
 	voice: Voice,
@@ -58,6 +75,7 @@ export function cleanupSpansForTrimStart(
 	cleanupBeams(voice, new Set(notes));
 	for (const note of notes) {
 		unlinkIncomingTies(note);
+		unlinkIncomingGuitarLineSpanners(note);
 	}
 }
 
@@ -155,7 +173,7 @@ function repairBeamLevel(
 			}
 			continue;
 		}
-		const value = beam.text;
+		const value = beam.text?.trim();
 		if (value === "begin") {
 			flush();
 			current.push(note);
@@ -184,7 +202,9 @@ function repairBeamLevel(
 			if (level === "1") {
 				beam.remove();
 			} else {
-				const primary = lone.beams.find((each) => each.number === "1")?.text;
+				const primary = lone.beams
+					.find((each) => each.number === "1")
+					?.text?.trim();
 				if (!primary) {
 					beam.remove();
 				} else if (primary === "begin") {
@@ -197,10 +217,10 @@ function repairBeamLevel(
 		}
 		const firstBeam = run[0]!.beams.find((each) => each.number === level);
 		const lastBeam = run.at(-1)!.beams.find((each) => each.number === level);
-		if (firstBeam && firstBeam.text !== "begin") {
+		if (firstBeam && firstBeam.text?.trim() !== "begin") {
 			firstBeam.setText("begin");
 		}
-		if (lastBeam && lastBeam.text !== "end") {
+		if (lastBeam && lastBeam.text?.trim() !== "end") {
 			lastBeam.setText("end");
 		}
 	}
@@ -324,6 +344,112 @@ function unlinkAllTuplets(note: Note): void {
 	pruneEmptyNotations(note);
 }
 
+type PairedSpanner = MElement & {
+	readonly partner: PairedSpanner | null;
+};
+
+function pairedSpannersOf(note: Note): PairedSpanner[] {
+	return [
+		...note.hammerOns,
+		...note.pullOffs,
+		...note.slides,
+		...note.glissandos,
+	];
+}
+
+function unlinkAllGuitarLineSpanners(note: Note): void {
+	unlinkPairedSpanners(note, "all");
+	unlinkWavyLines(note, "all");
+}
+
+function unlinkOutgoingGuitarLineSpanners(note: Note): void {
+	unlinkPairedSpanners(note, "start");
+	unlinkWavyLines(note, "start");
+}
+
+function unlinkIncomingGuitarLineSpanners(note: Note): void {
+	unlinkPairedSpanners(note, "stop");
+	unlinkWavyLines(note, "stop");
+}
+
+function unlinkPairedSpanners(
+	note: Note,
+	direction: "all" | "start" | "stop",
+): void {
+	const affectedNotes = new Set<Note>();
+	for (const marker of pairedSpannersOf(note)) {
+		if (!marker.parent) {
+			continue;
+		}
+		if (direction !== "all" && marker.getAttribute("type") !== direction) {
+			continue;
+		}
+		const partner = marker.partner;
+		const partnerNote = partner?.closest(Note) ?? null;
+		marker.remove();
+		affectedNotes.add(note);
+		if (partner?.parent) {
+			partner.remove();
+			if (partnerNote) {
+				affectedNotes.add(partnerNote);
+			}
+		}
+	}
+	for (const affected of affectedNotes) {
+		pruneEmptyNotations(affected);
+	}
+}
+
+function unlinkWavyLines(
+	note: Note,
+	direction: "all" | "start" | "stop",
+): void {
+	const affectedNotes = new Set<Note>();
+	for (const marker of [...note.wavyLines]) {
+		if (!marker.parent) {
+			continue;
+		}
+		const type = marker.getAttribute("type");
+		if (direction !== "all" && type !== direction) {
+			continue;
+		}
+		if (type === "continue") {
+			marker.remove();
+			affectedNotes.add(note);
+			continue;
+		}
+		const partner = marker.partner;
+		const partnerNote = partner?.closest(Note) ?? null;
+		if (direction !== "all" && partnerNote === note) {
+			continue;
+		}
+		if (partner?.parent) {
+			for (const member of marker.members) {
+				if (
+					member.parent &&
+					member.getAttribute("type") === "continue" &&
+					member.closest(Note)?.voice === note.voice
+				) {
+					const memberNote = member.closest(Note);
+					if (memberNote) {
+						affectedNotes.add(memberNote);
+					}
+					member.remove();
+				}
+			}
+			partner.remove();
+			if (partnerNote) {
+				affectedNotes.add(partnerNote);
+			}
+		}
+		marker.remove();
+		affectedNotes.add(note);
+	}
+	for (const affected of affectedNotes) {
+		pruneEmptyNotations(affected);
+	}
+}
+
 function getOrCreateNotations(note: Note): MElement {
 	const existing = note.child("notations");
 	if (existing) {
@@ -344,6 +470,14 @@ function getOrCreateNotations(note: Note): MElement {
 
 export function pruneEmptyNotations(note: Note): void {
 	for (const notations of [...note.childrenNamed("notations")]) {
+		for (const block of [
+			...notations.childrenNamed("technical"),
+			...notations.childrenNamed("ornaments"),
+		]) {
+			if (block.children.length === 0) {
+				block.remove();
+			}
+		}
 		if (notations.children.length === 0) {
 			notations.remove();
 		}

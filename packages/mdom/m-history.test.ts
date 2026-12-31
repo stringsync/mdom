@@ -410,7 +410,7 @@ describe("MHistory", () => {
 				},
 			),
 		).toThrow("synchronous");
-		expect(continuation).rejects.toThrow("history.edit");
+		await expect(continuation).rejects.toThrow("history.edit");
 		expect(serializer.serializeToString(doc)).toBe(before);
 		expect(history.canUndo).toBe(false);
 	});

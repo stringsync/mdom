@@ -211,12 +211,12 @@ describe("Guitar Pro beat effects", () => {
 			.getOrCreateVoice("1")
 			.addNote({ step: "C", octave: 4, type: "whole" });
 		note.setTap({ hand: "left" });
-		expect(
+		await expect(
 			new GuitarProSerializer().serializeToBytes(document),
 		).rejects.toThrow("left-hand tapping");
 		note.setTap(null);
 		note.setTremolo(5);
-		expect(
+		await expect(
 			new GuitarProSerializer().serializeToBytes(document),
 		).rejects.toThrow("tremolo of 5 marks");
 	});

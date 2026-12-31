@@ -92,6 +92,62 @@ export function assertXmlDeclaration(
 	}
 }
 
+/**
+ * Decodes XML bytes to text, picking UTF-8, UTF-16 LE, or UTF-16 BE from a
+ * leading byte order mark or NUL-interleaved opening `<`, defaulting to UTF-8.
+ */
+export function decodeXmlBytes(
+	bytes: Uint8Array,
+	opts: DecodeXmlBytesOptions = {},
+): string {
+	return new TextDecoder(detectXmlEncoding(bytes), {
+		fatal: opts.fatal ?? false,
+	}).decode(bytes);
+}
+
+/** Options for {@link decodeXmlBytes}. */
+export interface DecodeXmlBytesOptions {
+	/** Throw on invalid byte sequences instead of emitting replacement characters. */
+	fatal?: boolean;
+}
+
+function detectXmlEncoding(
+	bytes: Uint8Array,
+): "utf-8" | "utf-16le" | "utf-16be" {
+	if (bytes.length >= 2) {
+		if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+			return "utf-16le";
+		}
+		if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+			return "utf-16be";
+		}
+		if (hasUtf16OpeningTag(bytes, true)) {
+			return "utf-16le";
+		}
+		if (hasUtf16OpeningTag(bytes, false)) {
+			return "utf-16be";
+		}
+	}
+	return "utf-8";
+}
+
+function hasUtf16OpeningTag(bytes: Uint8Array, littleEndian: boolean): boolean {
+	for (let i = 0; i + 1 < bytes.length; i += 2) {
+		const low = littleEndian ? bytes[i]! : bytes[i + 1]!;
+		const high = littleEndian ? bytes[i + 1]! : bytes[i]!;
+		if (high !== 0x00) {
+			return false;
+		}
+		if (low === 0x3c) {
+			return true;
+		}
+		if (low !== 0x20 && low !== 0x09 && low !== 0x0a && low !== 0x0d) {
+			return false;
+		}
+	}
+	return false;
+}
+
 function literal(): string {
 	return `(?:"[^"<>]*"|'[^'<>]*')`;
 }

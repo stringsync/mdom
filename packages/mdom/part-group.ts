@@ -77,10 +77,10 @@ export function partGroupsOf(score: Score): PartGroupSpan[] {
 				fromPartIndex: group.from,
 				toPartIndex,
 				depth: group.depth,
-				symbol: group.marker.child("group-symbol")?.text ?? null,
+				symbol: group.marker.child("group-symbol")?.text?.trim() ?? null,
 				name: group.marker.child("group-name")?.text ?? null,
 				abbreviation: group.marker.child("group-abbreviation")?.text ?? null,
-				barline: group.marker.child("group-barline")?.text ?? null,
+				barline: group.marker.child("group-barline")?.text?.trim() ?? null,
 			});
 		} else {
 			open.push({

@@ -8,7 +8,7 @@ describe("AlphaTexParser security and DoS guards", () => {
 		parser = new AlphaTexParser();
 	});
 
-	it("rejects inputs exceeding maxInputBytes across string, bytes, and blob", () => {
+	it("rejects inputs exceeding maxInputBytes across string, bytes, and blob", async () => {
 		const payload = "0.6 ".repeat(30);
 		const bytes = new TextEncoder().encode(payload);
 
@@ -18,7 +18,7 @@ describe("AlphaTexParser security and DoS guards", () => {
 		expect(() => parser.parseFromBytes(bytes, { maxInputBytes: 32 })).toThrow(
 			"maxInputBytes",
 		);
-		expect(
+		await expect(
 			parser.parseFromBlob(new Blob([bytes]), { maxInputBytes: 32 }),
 		).rejects.toThrow("maxInputBytes");
 	});
@@ -110,7 +110,41 @@ describe("AlphaTexParser security and DoS guards", () => {
 		const doc = parser.parseFromString(largeInput);
 		const elapsedMs = performance.now() - start;
 
-		expect(doc.score.parts[0]!.measures.length).toBe(250);
+		const measures = doc.score.parts[0]!.measures;
+		expect(measures.length).toBe(250);
+		const lastNotes = measures.at(-1)!.notes;
+		expect(lastNotes[0]!.wavyLines.length).toBe(2);
+		expect(lastNotes[1]!.hammerOns.length).toBe(1);
+		expect(lastNotes[2]!.hammerOns.length).toBe(1);
 		expect(elapsedMs).toBeLessThan(2000);
+	});
+
+	it("scales linearly across repeated spanner bars without quadratic part rescans", () => {
+		const chunk = "0.6{v pm} 2.5{h} 3.5{p} 0.4 | /* c */ // line\n";
+		const inputs = [chunk.repeat(64), chunk.repeat(256)] as const;
+		const timeParse = (input: string) => {
+			const start = performance.now();
+			parser.parseFromString(input);
+			return performance.now() - start;
+		};
+		for (const input of inputs) {
+			timeParse(input);
+		}
+		const samples: [number[], number[]] = [[], []];
+		let small = 0;
+		let large = 0;
+		for (let round = 0; round < 5; round++) {
+			for (let run = 0; run < 3; run++) {
+				for (const index of run % 2 ? ([1, 0] as const) : ([0, 1] as const)) {
+					samples[index].push(timeParse(inputs[index]));
+				}
+			}
+			small = Math.min(...samples[0]);
+			large = Math.min(...samples[1]);
+			if (small > 0 && large / small < 6) {
+				break;
+			}
+		}
+		expect(large / small).toBeLessThan(6);
 	});
 });

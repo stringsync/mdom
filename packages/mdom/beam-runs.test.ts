@@ -64,3 +64,114 @@ describe("groupBeamRuns, an <end> does not close the run", () => {
 		expect(groupBeamRuns(measure.notes)).toEqual(measure.beamRuns());
 	});
 });
+
+function parseMeasure(body: string) {
+	return new MDOMParser()
+		.parseFromString(
+			`<score-partwise><part id="P1"><measure number="1"><attributes><divisions>48</divisions></attributes>${body}</measure></part></score-partwise>`,
+		)
+		.score.getPart("P1")!
+		.getMeasure("1")!;
+}
+
+describe("groupBeamRuns with grace notes", () => {
+	it("keeps a beamed main-note group whole across an unbeamed grace note", () => {
+		const measure = parseMeasure(`
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">begin</beam></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">continue</beam></note>
+      <note><grace slash="yes"/><pitch><step>B</step><octave>4</octave></pitch><type>eighth</type></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">continue</beam></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">end</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>96</duration><type>half</type></note>
+    `);
+
+		const runs = measure.beamRuns();
+		expect(
+			runs.map((run) => run.notes.map((note) => note.pitch?.step)),
+		).toEqual([["F", "G", "A", "G"]]);
+		expect(runs[0]!.breaksAfter).toEqual([]);
+		expect(
+			measure.beams.map((notes) => notes.map((note) => note.pitch?.step)),
+		).toEqual([["F", "G", "A", "G"]]);
+	});
+
+	it("separates a beamed grace pair from the surrounding main-note beam in document order", () => {
+		const measure = parseMeasure(`
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">begin</beam></note>
+      <note><grace/><pitch><step>B</step><octave>4</octave></pitch><type>16th</type><beam number="1">begin</beam><beam number="2">begin</beam></note>
+      <note><grace/><pitch><step>C</step><octave>5</octave></pitch><type>16th</type><beam number="1">end</beam><beam number="2">end</beam></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">end</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><type>quarter</type></note>
+    `);
+
+		const runs = measure.beamRuns();
+		expect(
+			runs.map((run) => ({
+				steps: run.notes.map((note) => note.pitch?.step),
+				grace: run.notes.every((note) => note.isGrace),
+				breaksAfter: run.breaksAfter,
+			})),
+		).toEqual([
+			{ steps: ["F", "G"], grace: false, breaksAfter: [] },
+			{ steps: ["B", "C"], grace: true, breaksAfter: [] },
+		]);
+	});
+
+	it("preserves secondary beam breaks when a grace note appears inside the group", () => {
+		const measure = parseMeasure(`
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>12</duration><type>16th</type><beam number="1">begin</beam><beam number="2">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>12</duration><type>16th</type><beam number="1">continue</beam><beam number="2">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>12</duration><type>16th</type><beam number="1">end</beam><beam number="2">end</beam></note>
+      <note><grace slash="yes"/><pitch><step>B</step><octave>4</octave></pitch><type>16th</type></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>12</duration><type>16th</type><beam number="1">continue</beam><beam number="2">begin</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>12</duration><type>16th</type><beam number="1">end</beam><beam number="2">end</beam></note>
+    `);
+
+		const [run, ...rest] = measure.beamRuns();
+		expect(rest).toEqual([]);
+		expect(run!.notes.map((note) => note.pitch?.step)).toEqual([
+			"C",
+			"D",
+			"E",
+			"F",
+			"G",
+		]);
+		expect(run!.breaksAfter).toEqual([2]);
+	});
+
+	it("groups a standalone grace beam and orders it before a following main beam", () => {
+		const measure = parseMeasure(`
+      <note><grace/><pitch><step>A</step><octave>4</octave></pitch><type>16th</type><beam number="1">begin</beam><beam number="2">begin</beam></note>
+      <note><grace/><pitch><step>B</step><octave>4</octave></pitch><type>16th</type><beam number="1">end</beam><beam number="2">end</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><type>quarter</type></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">begin</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">end</beam></note>
+    `);
+
+		const runs = measure.beamRuns();
+		expect(
+			runs.map((run) => ({
+				steps: run.notes.map((note) => note.pitch?.step),
+				grace: run.notes.every((note) => note.isGrace),
+			})),
+		).toEqual([
+			{ steps: ["A", "B"], grace: true },
+			{ steps: ["D", "E"], grace: false },
+		]);
+	});
+
+	it("still ends a main-note run at an unbeamed main note", () => {
+		const measure = parseMeasure(`
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">begin</beam></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>48</duration><type>quarter</type></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">continue</beam></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>24</duration><type>eighth</type><beam number="1">end</beam></note>
+    `);
+
+		expect(
+			measure
+				.beamRuns()
+				.map((run) => run.notes.map((note) => note.pitch?.step)),
+		).toEqual([["F"]]);
+	});
+});

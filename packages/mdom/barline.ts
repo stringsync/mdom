@@ -22,7 +22,7 @@ export class Barline extends MElement {
 
 	/** `<bar-style>` (light-heavy, heavy-light, light-light, dotted, ...), or null for a plain barline. */
 	get barStyle(): string | null {
-		return this.child("bar-style")?.text ?? null;
+		return this.child("bar-style")?.text?.trim() ?? null;
 	}
 
 	/** `<repeat>` direction ('forward'/'backward') when this is a repeat barline, else null. */

@@ -105,8 +105,9 @@ export class MeasureStyle extends MElement {
 	/** Written graphical duration; no time-signature default is supplied. */
 	get slashType(): SlashType | null {
 		return (
-			(this.notation?.child("slash-type")?.text as SlashType | undefined) ??
-			null
+			(this.notation?.child("slash-type")?.text?.trim() as
+				| SlashType
+				| undefined) ?? null
 		);
 	}
 
@@ -117,7 +118,7 @@ export class MeasureStyle extends MElement {
 		return (
 			this.notation
 				?.childrenNamed("except-voice")
-				.map((node) => node.text ?? "") ?? []
+				.map((node) => node.text?.trim() ?? "") ?? []
 		);
 	}
 

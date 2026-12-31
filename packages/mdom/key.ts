@@ -1,8 +1,12 @@
 import { MElement } from "./m-element";
 import { appendValue } from "./measure";
 
-/** Major/minor tonic by circle-of-fifths position (index = fifths + 7), -7..+7. */
-const MAJOR_TONICS = [
+/**
+ * Circle-of-fifths pitch names from Fb (-8) through B# (+12), covering every
+ * church-mode tonic for traditional key signatures in the -7..+7 fifths range.
+ */
+const FIFTHS_LINE = [
+	"Fb",
 	"Cb",
 	"Gb",
 	"Db",
@@ -18,24 +22,26 @@ const MAJOR_TONICS = [
 	"B",
 	"F#",
 	"C#",
-];
-const MINOR_TONICS = [
-	"Ab",
-	"Eb",
-	"Bb",
-	"F",
-	"C",
-	"G",
-	"D",
-	"A",
-	"E",
-	"B",
-	"F#",
-	"C#",
 	"G#",
 	"D#",
 	"A#",
-];
+	"E#",
+	"B#",
+] as const;
+
+const FIFTHS_LINE_OFFSET = 8;
+
+const MODE_TONIC_SHIFT = new Map<string, number>([
+	["major", 0],
+	["ionian", 0],
+	["lydian", -1],
+	["mixolydian", 1],
+	["dorian", 2],
+	["minor", 3],
+	["aeolian", 3],
+	["phrygian", 4],
+	["locrian", 5],
+]);
 
 /**
  * A `<key>` inside `<attributes>`. Traditional signatures use `<fifths>` (sharps
@@ -60,7 +66,7 @@ export class Key extends MElement {
 
 	/** `<mode>` (major, minor, ...), or null. */
 	get mode(): string | null {
-		return this.child("mode")?.text ?? null;
+		return this.child("mode")?.text?.trim() ?? null;
 	}
 
 	/** Explicit cancellation of a traditional signature, or null. */
@@ -97,16 +103,18 @@ export class Key extends MElement {
 	}
 
 	/**
-	 * Tonic implied by fifths + mode, e.g. -3 major -> 'Eb'. Defaults to major when
-	 * no (or a non-minor) mode is given; null outside the -7..+7 range.
+	 * Tonic implied by fifths + mode, e.g. -3 major -> 'Eb', 0 dorian -> 'D'.
+	 * Supports major, minor, and all seven church modes; defaults to major when
+	 * no mode or an unrecognized mode is given, and returns null outside -7..+7.
 	 */
 	get rootNote(): string | null {
 		const fifths = this.fifths;
 		if (fifths == null || fifths < -7 || fifths > 7) {
 			return null;
 		}
-		const tonics = this.mode === "minor" ? MINOR_TONICS : MAJOR_TONICS;
-		return tonics[fifths + 7] ?? null;
+		const shift =
+			this.mode == null ? 0 : (MODE_TONIC_SHIFT.get(this.mode) ?? 0);
+		return FIFTHS_LINE[fifths + shift + FIFTHS_LINE_OFFSET] ?? null;
 	}
 
 	/**
@@ -141,7 +149,7 @@ export class Key extends MElement {
 			const current = alterations[alterations.length - 1];
 			if (child.tag === "key-step") {
 				alterations.push({
-					step: child.text ?? "",
+					step: child.text?.trim() ?? "",
 					alter: 0,
 					accidental: null,
 					octave: null,
@@ -149,7 +157,7 @@ export class Key extends MElement {
 			} else if (child.tag === "key-alter" && current) {
 				current.alter = Number(child.text ?? 0);
 			} else if (child.tag === "key-accidental" && current) {
-				current.accidental = child.text ?? "";
+				current.accidental = child.text?.trim() ?? "";
 			} else if (
 				child.tag === "key-octave" &&
 				child.text != null &&

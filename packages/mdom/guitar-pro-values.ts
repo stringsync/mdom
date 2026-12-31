@@ -24,19 +24,19 @@ export class GuitarProValues {
 		this.opts.events?.dispatch("unsupported", feature);
 	}
 
-	static readonly durations: Record<string, number> = {
-		whole: 1,
-		half: 2,
-		quarter: 4,
-		eighth: 8,
-		"16th": 16,
-		"32nd": 32,
-		"64th": 64,
-		"128th": 128,
-	};
+	static readonly durations: ReadonlyMap<string, number> = new Map([
+		["whole", 1],
+		["half", 2],
+		["quarter", 4],
+		["eighth", 8],
+		["16th", 16],
+		["32nd", 32],
+		["64th", 64],
+		["128th", 128],
+	]);
 
 	static noteType(duration: number): string {
-		const type = Object.entries(GuitarProValues.durations).find(
+		const type = [...GuitarProValues.durations.entries()].find(
 			([, value]) => value === duration,
 		)?.[0];
 		if (!type) {
@@ -58,7 +58,7 @@ export class GuitarProValues {
 			? ["C", "D", "D", "E", "E", "F", "G", "G", "A", "A", "B", "B"]
 			: ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"];
 		const step = names[midi % 12]!;
-		const natural = GuitarProValues.semitones[step]!;
+		const natural = GuitarProValues.semitones.get(step)!;
 		return {
 			step,
 			octave: Math.floor(midi / 12) - 1,
@@ -67,7 +67,7 @@ export class GuitarProValues {
 	}
 
 	static midi(pitch: PitchSpec): number {
-		const semitone = GuitarProValues.semitones[pitch.step];
+		const semitone = GuitarProValues.semitones.get(pitch.step);
 		if (semitone == null) {
 			throw new Error(`Invalid pitch step: ${pitch.step}`);
 		}
@@ -213,13 +213,13 @@ export class GuitarProValues {
 		};
 	}
 
-	private static readonly semitones: Record<string, number> = {
-		C: 0,
-		D: 2,
-		E: 4,
-		F: 5,
-		G: 7,
-		A: 9,
-		B: 11,
-	};
+	private static readonly semitones: ReadonlyMap<string, number> = new Map([
+		["C", 0],
+		["D", 2],
+		["E", 4],
+		["F", 5],
+		["G", 7],
+		["A", 9],
+		["B", 11],
+	]);
 }

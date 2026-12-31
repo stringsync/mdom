@@ -162,7 +162,7 @@ export class Direction extends MElement {
 	 * onto the top staff.
 	 */
 	get staff(): string {
-		return this.child("staff")?.text ?? "1";
+		return this.child("staff")?.text?.trim() ?? "1";
 	}
 
 	/** Set or clear the `<staff>` child in schema order; null removes it. */
@@ -189,7 +189,7 @@ export class Direction extends MElement {
 
 	/** The `<voice>` this direction applies to, or null when unscoped. */
 	get voice(): string | null {
-		return this.child("voice")?.text ?? null;
+		return this.child("voice")?.text?.trim() ?? null;
 	}
 
 	/** Set or clear the `<voice>` child in schema order; null removes it. */

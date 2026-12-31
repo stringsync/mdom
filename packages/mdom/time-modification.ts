@@ -28,7 +28,8 @@ export function readTimeModification(
 	return {
 		actual: Number(actual),
 		normal: Number(normal),
-		normalType: (node?.child("normal-type")?.text ?? null) as NoteType | null,
+		normalType: (node?.child("normal-type")?.text?.trim() ??
+			null) as NoteType | null,
 		normalDots: node?.childrenNamed("normal-dot").length ?? 0,
 	};
 }

@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { decodeXmlBytes } from "./xml-syntax";
 
 /** Limits on what reading a `.mxl` or `.gp` archive may cost. */
 export interface ArchiveOptions {
@@ -50,10 +51,10 @@ export class ArchiveReader {
 			.map((entry) => entry.name);
 	}
 
-	/** An entry decoded as UTF-8, or null when the archive has no such entry. */
+	/** An entry decoded from UTF-8 or UTF-16 (via BOM or leading XML bytes), or null when the archive has no such entry. */
 	async text(path: string): Promise<string | null> {
 		const bytes = await this.bytes(path);
-		return bytes && new TextDecoder().decode(bytes);
+		return bytes && decodeXmlBytes(bytes);
 	}
 
 	/** An entry's raw bytes, or null when the archive has no such entry. */

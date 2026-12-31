@@ -101,12 +101,12 @@ exports[`Guitar Pro coverage scoreboard imports every Guitar Pro fixture 1`] = `
 `;
 
 exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpus 1`] = `
-"## Export: 116 of 199 ok
+"## Export: 118 of 199 ok
 
 | File | Result |
 | --- | --- |
 | \`accidentals.xml\` | error: Invalid MIDI pitch: 67.5; expected an integer from 0 to 127 |
-| \`actor_prelude_sample.xml\` | omits \`<notehead> diamond\`, \`<other-direction>\`, \`<rehearsal>\`, \`<wedge>\`; error: Guitar Pro export requires a supported note type, got null |
+| \`actor_prelude_sample.xml\` | omits \`<notehead> diamond\`, \`<other-direction>\`, \`<rehearsal>\`, \`<wedge>\`, \`different keys across staves or parts\`; error: Guitar Pro export requires a supported note type, got null |
 | \`aloof_gp7.musicxml\` | omits \`<dynamics>\`; error: Guitar Pro export needs one transposition per part, but this part changes it across measures or staves |
 | \`aloof_gp8.musicxml\` | error: Guitar Pro export needs one transposition per part, but this part changes it across measures or staves |
 | \`chopin_prelude.xml\` | ok |
@@ -179,35 +179,35 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`lilypond/24f-GraceNote-Slur.xml\` | ok |
 | \`lilypond/24g-GraceNote-Dynamics.xml\` | omits \`<wedge>\` |
 | \`lilypond/24h-GraceNote-Simultaneous.xml\` | omits \`dynamic fp\` |
-| \`lilypond/31a-Directions.xml\` | omits \`<accordion-registration>\`, \`<bracket>\`, \`<damp-all>\`, \`<damp>\`, \`<dashes>\`, \`<eyeglasses>\`, \`<harp-pedals>\`, \`<image>\`, \`<pedal>\`, \`<percussion>\`, \`<principal-voice>\`, \`<rehearsal>\`, \`<scordatura>\`, \`<staff-divide>\`, \`<string-mute>\`, \`<symbol>\`, \`<wedge>\`, \`dynamic ffff\`, \`dynamic fffff\`, \`dynamic ffffff\`, \`dynamic ffz\`, \`dynamic fp\`, \`dynamic fz\`, \`dynamic pppp\`, \`dynamic ppppp\`, \`dynamic pppppp\`, \`dynamic rf\`, \`dynamic rfz\`, \`dynamic sf\`, \`dynamic sffz\`, \`dynamic sfp\`, \`dynamic sfpp\`, \`dynamic sfz\` |
+| \`lilypond/31a-Directions.xml\` | omits \`<accordion-registration>\`, \`<bracket>\`, \`<damp-all>\`, \`<damp>\`, \`<dashes>\`, \`<eyeglasses>\`, \`<harp-pedals>\`, \`<image>\`, \`<percussion>\`, \`<principal-voice>\`, \`<rehearsal>\`, \`<scordatura>\`, \`<staff-divide>\`, \`<string-mute>\`, \`<symbol>\`, \`<wedge>\`, \`dynamic ffff\`, \`dynamic fffff\`, \`dynamic ffffff\`, \`dynamic ffz\`, \`dynamic fp\`, \`dynamic fz\`, \`dynamic pppp\`, \`dynamic ppppp\`, \`dynamic pppppp\`, \`dynamic rf\`, \`dynamic rfz\`, \`dynamic sf\`, \`dynamic sffz\`, \`dynamic sfp\`, \`dynamic sfpp\`, \`dynamic sfz\` |
 | \`lilypond/31b-Directions-Order.xml\` | omits \`<wedge>\` |
 | \`lilypond/31c-MetronomeMarks.xml\` | omits \`non-numeric or compound metronome marks\` |
 | \`lilypond/31d-Directions-Compounds.xml\` | omits \`<dashes>\`, \`<rehearsal>\`, \`<wedge>\`; error: Unsupported metronome beat unit: long |
 | \`lilypond/31f-Direction-Multiline-Compounds.xml\` | ok |
-| \`lilypond/32a-Notations.xml\` | omits \`<accidental-mark>\`, \`<breath-mark>\`, \`<caesura>\`, \`<delayed-inverted-turn>\`, \`<delayed-turn>\`, \`<detached-legato>\`, \`<double-tongue>\`, \`<dynamics>\`, \`<fingering>\`, \`<fingernails>\`, \`<haydn>\`, \`<heel>\`, \`<inverted-mordent>\`, \`<inverted-turn>\`, \`<inverted-vertical-turn>\`, \`<mordent>\`, \`<non-arpeggiate>\`, \`<open-string>\`, \`<pluck>\`, \`<schleifer>\`, \`<shake>\`, \`<snap-pizzicato>\`, \`<soft-accent>\`, \`<spiccato>\`, \`<staccatissimo>\`, \`<stopped>\`, \`<stress>\`, \`<tenuto>\`, \`<thumb-position>\`, \`<toe>\`, \`<trill-mark>\`, \`<triple-tongue>\`, \`<turn>\`, \`<unstress>\`, \`<vertical-turn>\`; error: Guitar Pro tablature requires tuning, string and fret |
+| \`lilypond/32a-Notations.xml\` | omits \`<accidental-mark>\`, \`<breath-mark>\`, \`<caesura>\`, \`<delayed-inverted-turn>\`, \`<delayed-turn>\`, \`<detached-legato>\`, \`<double-tongue>\`, \`<dynamics>\`, \`<fingering>\`, \`<fingernails>\`, \`<haydn>\`, \`<heel>\`, \`<inverted-vertical-turn>\`, \`<non-arpeggiate>\`, \`<open-string>\`, \`<pluck>\`, \`<schleifer>\`, \`<shake>\`, \`<snap-pizzicato>\`, \`<soft-accent>\`, \`<spiccato>\`, \`<staccatissimo>\`, \`<stopped>\`, \`<stress>\`, \`<thumb-position>\`, \`<toe>\`, \`<triple-tongue>\`, \`<unstress>\`, \`<vertical-turn>\`; error: Guitar Pro tablature requires tuning, string and fret |
 | \`lilypond/32b-Articulations-Texts.xml\` | ok |
 | \`lilypond/32c-MultipleNotationChildren.xml\` | ok |
 | \`lilypond/32d-Arpeggio.xml\` | omits \`<non-arpeggiate>\` |
 | \`lilypond/32e-Arpeggios-Cross.xml\` | ok |
-| \`lilypond/33a-Spanners.xml\` | omits \`<accidental-mark>\`, \`<bracket>\`, \`<dashes>\`, \`<pedal>\`, \`<tremolo> start\`, \`<tremolo> stop\`, \`<trill-mark>\`, \`<wedge>\` |
+| \`lilypond/33a-Spanners.xml\` | omits \`<accidental-mark>\`, \`<bracket>\`, \`<dashes>\`, \`<tremolo> start\`, \`<tremolo> stop\`, \`<wedge>\` |
 | \`lilypond/33b-Spanners-Tie.xml\` | ok |
 | \`lilypond/33c-Spanners-Slurs.xml\` | omits \`slurs that do not join later notes of one voice\`, \`slurs that share a note\` |
 | \`lilypond/33da-Spanners-OctaveShifts-before.xml\` | ok |
 | \`lilypond/33db-Spanners-OctaveShifts-after.xml\` | ok |
 | \`lilypond/33e-Spanners-OctaveShifts-InvalidSize.xml\` | omits \`ottava 11\`, \`ottava 27\` |
-| \`lilypond/33f-Trill-EndingOnGraceNote.xml\` | omits \`<trill-mark>\` |
+| \`lilypond/33f-Trill-EndingOnGraceNote.xml\` | ok |
 | \`lilypond/33g-Slur-ChordedNotes.xml\` | omits \`slurs that share a note\` |
 | \`lilypond/33h-Spanners-Glissando.xml\` | ok |
 | \`lilypond/33i-Ties-NotEnded.xml\` | error: Guitar Pro ties must connect matching pitches in the same voice and staff |
 | \`lilypond/33j-Beams-Tremolos.xml\` | omits \`<tremolo> start\`, \`<tremolo> stop\`, \`tremolo of 0 marks\` |
 | \`lilypond/33k-Tie-Types.xml\` | error: Guitar Pro ties must connect matching pitches in the same voice and staff |
-| \`lilypond/34a-Print-Object-Spanners.xml\` | omits \`<tremolo> start\`, \`<tremolo> stop\`, \`<trill-mark>\` |
-| \`lilypond/34b-Colors.xml\` | omits \`<bracket>\`, \`<breath-mark>\`, \`<dashes>\`, \`<fingering>\`, \`<pedal>\`, \`<pluck>\`, \`<rehearsal>\`, \`<tremolo> start\`, \`<tremolo> stop\`, \`<trill-mark>\`, \`<wedge>\`, \`mid-measure key or time changes\`; error: Guitar Pro tracks cannot mix pitched and unpitched notes |
-| \`lilypond/34c-Font-Size.xml\` | omits \`<accidental-mark>\`, \`<breath-mark>\`, \`<dashes>\`, \`<fingering>\`, \`<pedal>\`, \`<pluck>\`, \`<rehearsal>\`, \`<trill-mark>\`, \`mid-measure key or time changes\`; error: Guitar Pro tracks cannot mix pitched and unpitched notes |
+| \`lilypond/34a-Print-Object-Spanners.xml\` | omits \`<tremolo> start\`, \`<tremolo> stop\` |
+| \`lilypond/34b-Colors.xml\` | omits \`<bracket>\`, \`<breath-mark>\`, \`<dashes>\`, \`<fingering>\`, \`<pluck>\`, \`<rehearsal>\`, \`<tremolo> start\`, \`<tremolo> stop\`, \`<wedge>\`, \`mid-measure key or time changes\`; error: Guitar Pro tracks cannot mix pitched and unpitched notes |
+| \`lilypond/34c-Font-Size.xml\` | omits \`<accidental-mark>\`, \`<breath-mark>\`, \`<dashes>\`, \`<fingering>\`, \`<pluck>\`, \`<rehearsal>\`, \`mid-measure key or time changes\`; error: Guitar Pro tracks cannot mix pitched and unpitched notes |
 | \`lilypond/34d-Note-Attributes.xml\` | ok |
 | \`lilypond/41a-MultiParts-Partorder.xml\` | ok |
 | \`lilypond/41b-MultiParts-MoreThan10.xml\` | ok |
-| \`lilypond/41c-StaffGroups.xml\` | omits \`different keys across staves or parts\`, \`octave clefs\`, \`percussion instruments without a General MIDI drum key\` |
+| \`lilypond/41c-StaffGroups.xml\` | omits \`octave clefs\`, \`percussion instruments without a General MIDI drum key\` |
 | \`lilypond/41d-StaffGroups-Nested.xml\` | ok |
 | \`lilypond/41e-StaffGroups-InstrumentNames-Linebroken.xml\` | ok |
 | \`lilypond/41f-StaffGroups-Overlapping.xml\` | ok |
@@ -274,7 +274,7 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`lilypond/71e-TabStaves.xml\` | ok |
 | \`lilypond/71f-AllChordTypes.xml\` | ok |
 | \`lilypond/71g-MultipleChordnames.xml\` | omits \`several chord symbols on one beat\` |
-| \`lilypond/72a-TransposingInstruments.xml\` | omits \`different keys across staves or parts\` |
+| \`lilypond/72a-TransposingInstruments.xml\` | ok |
 | \`lilypond/72b-TransposingInstruments-Full.xml\` | omits \`different keys across staves or parts\`, \`octave clefs\` |
 | \`lilypond/72c-TransposingInstruments-Change.xml\` | error: Guitar Pro export needs one transposition per part, but this part changes it across measures or staves |
 | \`lilypond/73a-Percussion.xml\` | omits \`percussion instruments without a General MIDI drum key\` |
@@ -295,7 +295,7 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`lilypond_99a-Sibelius5-IgnoreBeaming.xml\` | ok |
 | \`mostly_invalid.xml\` | error: Guitar Pro export requires at least one part with measures |
 | \`musescore_4_tempo_change.musicxml\` | ok |
-| \`note_variations.xml\` | omits \`<accidental-mark>\`, \`<trill-mark>\`; error: Note duration disagrees with its notation in measure 1 |
+| \`note_variations.xml\` | omits \`<accidental-mark>\`; error: Note duration disagrees with its notation in measure 1 |
 | \`octave_shift_simple_piano.xml\` | ok |
 | \`partially_invalid.xml\` | error: Overlapping or invalid note timing in measure 1 |
 | \`rehearsal_marks_bolivia.xml\` | omits \`<notehead> slash\`, \`<rehearsal>\` |
@@ -308,14 +308,12 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | Omitted feature | Files |
 | --- | --- |
 | \`<wedge>\` | 8 |
-| \`different keys across staves or parts\` | 8 |
-| \`<trill-mark>\` | 7 |
+| \`different keys across staves or parts\` | 7 |
 | \`<rehearsal>\` | 6 |
 | \`mid-measure key or time changes\` | 6 |
 | \`<dashes>\` | 5 |
 | \`mid-measure clef changes\` | 5 |
 | \`<accidental-mark>\` | 4 |
-| \`<pedal>\` | 4 |
 | \`<tremolo> start\` | 4 |
 | \`<tremolo> stop\` | 4 |
 | \`dynamic fp\` | 4 |
@@ -359,10 +357,7 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`<haydn>\` | 1 |
 | \`<heel>\` | 1 |
 | \`<image>\` | 1 |
-| \`<inverted-mordent>\` | 1 |
-| \`<inverted-turn>\` | 1 |
 | \`<inverted-vertical-turn>\` | 1 |
-| \`<mordent>\` | 1 |
 | \`<notehead> back slashed\` | 1 |
 | \`<notehead> cluster\` | 1 |
 | \`<notehead> do\` | 1 |
@@ -390,12 +385,10 @@ exports[`Guitar Pro coverage scoreboard exports every MusicXML file in the corpu
 | \`<stress>\` | 1 |
 | \`<string-mute>\` | 1 |
 | \`<symbol>\` | 1 |
-| \`<tenuto>\` | 1 |
 | \`<thumb-position>\` | 1 |
 | \`<toe>\` | 1 |
 | \`<tremolo> unmeasured\` | 1 |
 | \`<triple-tongue>\` | 1 |
-| \`<turn>\` | 1 |
 | \`<unstress>\` | 1 |
 | \`<vertical-turn>\` | 1 |
 | \`dynamic fffff\` | 1 |

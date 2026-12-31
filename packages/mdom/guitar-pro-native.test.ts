@@ -109,7 +109,7 @@ describe("native GPIF conversion", () => {
 	])(
 		"rejects %s even when unsupported annotations may be omitted",
 		async (_name, xml, error) => {
-			expect(
+			await expect(
 				new GuitarProParser().parseFromBytes(await archive(xml!), {
 					unsupported: "omit",
 				}),
@@ -118,7 +118,7 @@ describe("native GPIF conversion", () => {
 	);
 
 	it("rejects truncated binary staff configuration", async () => {
-		expect(
+		await expect(
 			new GuitarProParser().parseFromBytes(
 				await archive(gpif, new Uint8Array([0, 0, 0, 1, 0, 0, 0])),
 			),

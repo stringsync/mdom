@@ -114,7 +114,7 @@ describe("Guitar Pro notation pitches", () => {
 			.getOrCreateVoice("1")
 			.addNote({ step: "C", octave: 4, type: "whole" });
 
-		expect(serializer.serializeToBytes(document)).rejects.toThrow(
+		await expect(serializer.serializeToBytes(document)).rejects.toThrow(
 			"one transposition per part",
 		);
 	});
@@ -300,6 +300,113 @@ describe("Guitar Pro notation pitches", () => {
 		]);
 		expect(restored.getStaffTunings("1")).toEqual([]);
 		expect(restored.getStaffTunings("2")).toEqual([]);
+		expect(schemaErrors(result)).toEqual([]);
+	});
+
+	it("preserves explicit enharmonic spellings and double accidentals on round-trip", async () => {
+		const voice = measure.getOrCreateVoice("1");
+		voice.addNote({ step: "E", alter: -1, octave: 4, type: "quarter" });
+		voice.addNote({ step: "F", alter: 2, octave: 4, type: "quarter" });
+		voice.addNote({ step: "B", alter: -2, octave: 4, type: "quarter" });
+		voice.addNote({ step: "C", alter: -1, octave: 5, type: "quarter" });
+		const bytes = await serializer.serializeToBytes(document);
+		const root = await gpif(bytes);
+		const concertPitches = root
+			.child("Notes")!
+			.childrenNamed("Note")
+			.map((note) => {
+				const pitch = note
+					.child("Properties")!
+					.childrenNamed("Property")
+					.find((prop) => prop.getAttribute("name") === "ConcertPitch")!
+					.child("Pitch")!;
+				return `${pitch.child("Step")!.text}${pitch.child("Accidental")!.text ?? ""}${pitch.child("Octave")!.text}`;
+			});
+		expect(concertPitches).toEqual(["Eb5", "Fx5", "Bbb5", "Cb6"]);
+
+		const result = await parser.parseFromBytes(bytes);
+		expect(
+			result.score.parts[0]!.measures[0]!.notes.map((note) => ({
+				step: note.pitch?.step,
+				alter: note.pitch?.alter,
+				octave: note.pitch?.octave,
+			})),
+		).toEqual([
+			{ step: "E", alter: -1, octave: 4 },
+			{ step: "F", alter: 2, octave: 4 },
+			{ step: "B", alter: -2, octave: 4 },
+			{ step: "C", alter: -1, octave: 5 },
+		]);
+		expect(schemaErrors(result)).toEqual([]);
+	});
+
+	it("uses matching ConcertPitch spelling over key signature on GPIF import and falls back on mismatch", async () => {
+		const gpifXml = `<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+  <GPVersion>7</GPVersion>
+  <Score><Title>Enharmonics</Title></Score>
+  <MasterTrack><Tracks>0</Tracks></MasterTrack>
+  <Tracks>
+    <Track id="0">
+      <Name>Guitar</Name>
+      <Staves>
+        <Staff>
+          <Properties>
+            <Property name="Tuning"><Pitches>40 45 50 55 59 64</Pitches></Property>
+          </Properties>
+        </Staff>
+      </Staves>
+    </Track>
+  </Tracks>
+  <MasterBars>
+    <MasterBar>
+      <Key><AccidentalCount>0</AccidentalCount><Mode>Major</Mode></Key>
+      <Time>4/4</Time>
+      <Bars>0</Bars>
+    </MasterBar>
+  </MasterBars>
+  <Bars><Bar id="0"><Clef>G2</Clef><Voices>0</Voices></Bar></Bars>
+  <Voices><Voice id="0"><Beats>0 1</Beats></Voice></Voices>
+  <Beats>
+    <Beat id="0"><Rhythm ref="0"/><Notes>0</Notes></Beat>
+    <Beat id="1"><Rhythm ref="0"/><Notes>1</Notes></Beat>
+  </Beats>
+  <Notes>
+    <Note id="0">
+      <Properties>
+        <Property name="String"><String>2</String></Property>
+        <Property name="Fret"><Fret>1</Fret></Property>
+        <Property name="ConcertPitch"><Pitch><Step>E</Step><Accidental>b</Accidental><Octave>4</Octave></Pitch></Property>
+      </Properties>
+    </Note>
+    <Note id="1">
+      <Properties>
+        <Property name="String"><String>2</String></Property>
+        <Property name="Fret"><Fret>1</Fret></Property>
+        <Property name="ConcertPitch"><Pitch><Step>C</Step><Accidental></Accidental><Octave>5</Octave></Pitch></Property>
+      </Properties>
+    </Note>
+  </Notes>
+  <Rhythms><Rhythm id="0"><NoteValue>Half</NoteValue></Rhythm></Rhythms>
+</GPIF>`;
+		const zip = new JSZip();
+		zip.file("VERSION", "7.0");
+		zip.file("Content/score.gpif", gpifXml);
+		const bytes = new Uint8Array(
+			await zip.generateAsync({ type: "uint8array" }),
+		);
+		const result = await parser.parseFromBytes(bytes);
+
+		expect(
+			result.score.parts[0]!.measures[0]!.notes.map((note) => ({
+				step: note.pitch?.step,
+				alter: note.pitch?.alter,
+				octave: note.pitch?.octave,
+			})),
+		).toEqual([
+			{ step: "E", alter: -1, octave: 3 },
+			{ step: "D", alter: 1, octave: 3 },
+		]);
 		expect(schemaErrors(result)).toEqual([]);
 	});
 });

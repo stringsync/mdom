@@ -233,7 +233,9 @@ export class AlphaTexSyntaxParser implements AlphaTexDirectiveContext {
 		const colon = this.next();
 		const token = this.next();
 		const mapped =
-			token.kind === "word" ? DURATION_MAP[token.value] : undefined;
+			token.kind === "word" && Object.hasOwn(DURATION_MAP, token.value)
+				? DURATION_MAP[token.value]
+				: undefined;
 		if (!mapped) {
 			throw new Error(
 				`alphaTex: invalid duration ':${token.value}' at line ${colon.line}, column ${colon.column}`,
@@ -420,7 +422,9 @@ export class AlphaTexSyntaxParser implements AlphaTexDirectiveContext {
 		this.next();
 		const token = this.next();
 		const mapped =
-			token.kind === "word" ? DURATION_MAP[token.value] : undefined;
+			token.kind === "word" && Object.hasOwn(DURATION_MAP, token.value)
+				? DURATION_MAP[token.value]
+				: undefined;
 		if (!mapped) {
 			throw new Error(
 				`alphaTex: invalid beat duration '.${token.value}' at line ${token.line}, column ${token.column}`,

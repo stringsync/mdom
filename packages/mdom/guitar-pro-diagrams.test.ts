@@ -187,9 +187,9 @@ describe("Guitar Pro chord diagrams", () => {
 			.addNote({ step: "C", octave: 4, type: "whole" });
 		measure.addHarmony({ root: { step: "G" }, kind: "major", onset: 0.3 });
 		measure.addHarmony({ numeral: { root: 5 }, kind: "major", onset: 0 });
-		expect(new GuitarProSerializer().serializeToBytes(doc)).rejects.toThrow(
-			"chord symbols without a single letter root",
-		);
+		await expect(
+			new GuitarProSerializer().serializeToBytes(doc),
+		).rejects.toThrow("chord symbols without a single letter root");
 		const omitted: string[] = [];
 		await new GuitarProSerializer().serializeToBytes(doc, {
 			unsupported: "omit",

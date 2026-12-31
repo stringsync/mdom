@@ -274,6 +274,14 @@ export class AlphaTexDocumentBuilder {
 				maxBars,
 			);
 		}
+
+		// Flush spanners after all notes and lyrics exist so span-number allocation indexes the part once.
+		for (const entry of staffVoices) {
+			for (const addSpan of entry.state.pendingSpans) {
+				addSpan();
+			}
+			entry.state.pendingSpans.length = 0;
+		}
 	}
 
 	private resolveConcreteStaves(track: AlphaTexTrack): ConcreteStaff[] {
@@ -545,7 +553,7 @@ export class AlphaTexDocumentBuilder {
 		}
 
 		state.lyricTargetsByBar.set(barIndex, lyricTargets);
-		this.techniqueApplier.applyTupletBrackets(tupletBeats);
+		this.techniqueApplier.applyTupletBrackets(tupletBeats, state);
 	}
 
 	private writeBeatDirections(

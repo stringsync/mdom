@@ -12,7 +12,7 @@ export class PartClef extends MElement {
 
 	/** `<sign>`. Required by the schema. */
 	get sign(): string {
-		return required(this.child("sign")?.text, "<sign> in <part-clef>");
+		return required(this.child("sign")?.text?.trim(), "<sign> in <part-clef>");
 	}
 
 	/** `<line>`; null when unstated, its default depending on the sign. */

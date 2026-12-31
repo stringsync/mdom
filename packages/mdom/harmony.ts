@@ -118,7 +118,7 @@ export class Harmony extends MElement {
 	 * {@link Note.staff}.
 	 */
 	get staff(): string {
-		return this.child("staff")?.text ?? "1";
+		return this.child("staff")?.text?.trim() ?? "1";
 	}
 
 	/** Upsert `<staff>`, or remove it with null. */
@@ -240,7 +240,7 @@ function readStep(
 	alterTag: string,
 ): HarmonyStep | null {
 	const stepElement = parent?.child(stepTag);
-	const step = stepElement?.text;
+	const step = stepElement?.text?.trim();
 	if (step == null) {
 		return null;
 	}
@@ -252,7 +252,7 @@ function readStep(
 }
 
 function readKind(kind: MElement | undefined): HarmonyKind | null {
-	const value = kind?.text;
+	const value = kind?.text?.trim();
 	if (value == null) {
 		return null;
 	}
@@ -281,7 +281,7 @@ function readNumeral(numeral: MElement): HarmonyNumeral {
 						required(key.child("numeral-fifths")?.text, "<numeral-fifths>"),
 					),
 					mode: required(
-						key.child("numeral-mode")?.text,
+						key.child("numeral-mode")?.text?.trim(),
 						"<numeral-mode>",
 					) as HarmonyNumeralMode,
 					printObject: yesNoOf(key, "print-object", true),
@@ -299,7 +299,7 @@ function readDegree(degree: MElement): HarmonyDegree {
 		value: Number(required(value?.text, "<degree-value> of <degree>")),
 		alter: Number(alter?.text ?? 0),
 		type: required(
-			type?.text,
+			type?.text?.trim(),
 			"<degree-type> of <degree>",
 		) as HarmonyDegreeType,
 		symbol: isDegreeSymbol(symbol) ? symbol : null,

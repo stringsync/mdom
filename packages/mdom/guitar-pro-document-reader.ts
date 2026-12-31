@@ -3,6 +3,8 @@
 // Copyright © 2025 Daniel Kuschny and Contributors.
 import type { NavigationSpec } from "./direction";
 import { GuitarProBeatEffectReader } from "./guitar-pro-beat-effect-reader";
+import { BAROQUE_ORNAMENTS } from "./guitar-pro-beat-effect-tables";
+import type { GuitarProPartConfiguration } from "./guitar-pro-configuration";
 import { readDiagram } from "./guitar-pro-diagrams";
 import {
 	displayOfStaffLine,
@@ -15,15 +17,24 @@ import {
 } from "./guitar-pro-drum-kit";
 import { GuitarProLyrics } from "./guitar-pro-lyrics";
 import type { GuitarProOptions } from "./guitar-pro-options";
+import { GuitarProPlayback } from "./guitar-pro-playback";
+import {
+	type GuitarProTrackTransposition,
+	readTrackTransposition,
+	writtenKeyFifths,
+	ZERO_TRANSPOSITION,
+} from "./guitar-pro-transposition";
 import { GuitarProValues } from "./guitar-pro-values";
 import { GuitarProXml as X } from "./guitar-pro-xml";
 import type { HarmonySpec } from "./harmony";
 import { MDocument } from "./m-document";
 import { MElement } from "./m-element";
 import { required } from "./m-node";
-import { appendValue, type Measure } from "./measure";
-import { buildPitch, Note } from "./note";
+import { appendValue, type Measure, placeInAttributes } from "./measure";
+import { buildPitch, Note, type PitchSpec } from "./note";
+import { Ornament, type OrnamentType } from "./ornament";
 import type { Part } from "./part";
+import { transposePitch } from "./pitch";
 import { StaffDetails } from "./staff-details";
 import { StaffTuning } from "./staff-tuning";
 import type { WavyLine } from "./wavy-line";
@@ -53,7 +64,14 @@ export class GuitarProDocumentReader {
 		this.values = new GuitarProValues(opts);
 		this.effects = new GuitarProBeatEffectReader(this.values);
 	}
-	read(tablature: boolean[] = []): MDocument {
+	read(config: boolean[] | GuitarProPartConfiguration = []): MDocument {
+		const tablature = Array.isArray(config) ? config : config.tablature;
+		const multiTrackMultiBarRest = Array.isArray(config)
+			? false
+			: config.multiTrackMultiBarRest;
+		const perTrackMultiBarRest = Array.isArray(config)
+			? []
+			: config.perTrackMultiBarRest;
 		const root = this.xml.root;
 		const trackIds = X.refs(root.child("MasterTrack")?.child("Tracks"));
 		const tracks = trackIds.map((id) => this.xml.get("Tracks", id));
@@ -102,20 +120,11 @@ export class GuitarProDocumentReader {
 			0,
 		);
 		for (const [index, track] of tracks.entries()) {
-			const percussion =
-				track
-					.child("InstrumentSet")
-					?.child("Type")
-					?.text?.toLowerCase()
-					.includes("drum") ||
-				track
-					.child("InstrumentSet")
-					?.child("Elements")
-					?.childrenNamed("Element")
-					.some((mElement) => mElement.child("Type")?.text === "percussion") ||
-				track.child("GeneralMidi")?.getAttribute("table") === "Percussion";
-			this.checkTrackAutomations(track);
-			const part = doc.score.addPart({ name: track.child("Name")?.text ?? "" });
+			this.effects = new GuitarProBeatEffectReader(this.values);
+			const sustainPedals = this.effects.readSustainPedals(
+				track,
+				masters.length,
+			);
 			const sound =
 				track.child("Sounds")?.child("Sound")?.child("MIDI") ??
 				track.child("GeneralMidi");
@@ -133,6 +142,44 @@ export class GuitarProDocumentReader {
 				0,
 				15,
 			);
+			const staffNodes = track.child("Staves")?.childrenNamed("Staff") ?? [
+				track,
+			];
+			if (!staffNodes.length) {
+				throw new Error("Guitar Pro track has no staves");
+			}
+			const instrumentRef =
+				track.child("Instrument")?.getAttribute("ref") ?? "";
+			const hasNeutralClef =
+				channel === 9 &&
+				masters.some((master) => {
+					const barIds = X.refs(master.child("Bars"));
+					for (let i = 0; i < staffNodes.length; i++) {
+						const barId = barIds[barOffset + i];
+						if (
+							barId &&
+							barId !== "-1" &&
+							this.xml.get("Bars", barId).child("Clef")?.text === "Neutral"
+						) {
+							return true;
+						}
+					}
+					return false;
+				});
+			const percussion =
+				/drum|percussion/i.test(
+					track.child("InstrumentSet")?.child("Type")?.text ?? "",
+				) ||
+				track
+					.child("InstrumentSet")
+					?.child("Elements")
+					?.childrenNamed("Element")
+					.some((mElement) => mElement.child("Type")?.text === "percussion") ||
+				track.child("GeneralMidi")?.getAttribute("table") === "Percussion" ||
+				/drum|percussion/i.test(instrumentRef) ||
+				hasNeutralClef;
+			const mix = GuitarProPlayback.readChannelStrip(track);
+			const part = doc.score.addPart({ name: track.child("Name")?.text ?? "" });
 			let drums: Drums | null = null;
 			if (percussion) {
 				// Each drum becomes its own score-instrument, declared as notes use it.
@@ -145,6 +192,8 @@ export class GuitarProDocumentReader {
 					part,
 					channel: channel + 1,
 					program: program + 1,
+					volume: mix.volume,
+					pan: mix.pan,
 					declared: new Set(),
 				};
 			} else {
@@ -160,18 +209,27 @@ export class GuitarProDocumentReader {
 				midi.setAttribute("id", `${part.id}-I1`);
 				appendValue(midi, "midi-channel", String(channel + 1));
 				appendValue(midi, "midi-program", String(program + 1));
+				if (mix.volume !== null) {
+					appendValue(midi, "volume", String(mix.volume));
+				}
+				if (mix.pan !== null) {
+					appendValue(midi, "pan", String(mix.pan));
+				}
 				scorePart.append(midi);
 			}
-			const staffNodes = track.child("Staves")?.childrenNamed("Staff") ?? [
-				track,
-			];
-			if (!staffNodes.length) {
-				throw new Error("Guitar Pro track has no staves");
-			}
+			const transposition = drums
+				? ZERO_TRANSPOSITION
+				: readTrackTransposition(track, masters[0]);
 			const staves = staffNodes.map((node, i) =>
-				this.staff(node, track, String(i + 1), drums, tablature[index]),
+				this.staff(
+					node,
+					track,
+					String(i + 1),
+					drums,
+					transposition,
+					tablature[index],
+				),
 			);
-			this.effects = new GuitarProBeatEffectReader(this.values);
 			// Tie destinations identify their predecessor by string, or pitch for notation-only data.
 			const previousNotes = new Map<string, Note>();
 			for (const [measureIndex, master] of masters.entries()) {
@@ -197,19 +255,21 @@ export class GuitarProDocumentReader {
 						`Invalid GPIF bar count in measure ${measure.number}`,
 					);
 				}
-				const bars = staves.map((_, i) =>
-					this.xml.get("Bars", barIds[barOffset + i]!),
-				);
+				const bars = staves.map((_, i) => {
+					const id = barIds[barOffset + i]!;
+					return id === "-1" ? null : this.xml.get("Bars", id);
+				});
 				const divisions = this.divisions(bars);
 				measure.setDivisions(divisions);
 				const barBeats =
 					(Number(measure.getTime()!.beats) * 4) /
 					Number(measure.getTime()!.beatType);
+				const pedals = [...(sustainPedals.get(measureIndex) ?? [])];
 				let cursor = 0;
 				for (const [staffIndex, staff] of staves.entries()) {
-					const bar = bars[staffIndex]!;
+					const bar = bars[staffIndex] ?? null;
 					this.readStaff(staff, bar, master, measure);
-					const voices = X.refs(bar.child("Voices"));
+					const voices = bar ? X.refs(bar.child("Voices")) : ["-1"];
 					if (voices.length > 4) {
 						throw new Error(
 							"Guitar Pro supports at most four voices per staff",
@@ -236,10 +296,29 @@ export class GuitarProDocumentReader {
 						}
 						cursor = 0;
 						const voice = String(staffIndex * 4 + slot + 1);
+						const pedalTrack = staffIndex === staves.length - 1 && slot === 0;
+						const emitPedalsUpTo = () => {
+							while (
+								pedalTrack &&
+								pedals.length &&
+								Math.round(pedals[0]!.position * barBeats * divisions) <= cursor
+							) {
+								const pedal = pedals.shift()!;
+								cursor = this.effects.emitPedal(
+									measure,
+									pedal.type,
+									staff.id,
+									Math.round(pedal.position * barBeats * divisions),
+									cursor,
+									true,
+								);
+							}
+						};
 						if (!beats.length) {
 							if (staffIndex === 0 && slot === 0) {
 								this.addTempos(measure, tempos, 0, barBeats);
 							}
+							emitPedalsUpTo();
 							cursor = this.readBeat(
 								null,
 								measure,
@@ -253,6 +332,7 @@ export class GuitarProDocumentReader {
 							if (staffIndex === 0 && slot === 0) {
 								this.addTempos(measure, tempos, cursor / divisions, barBeats);
 							}
+							emitPedalsUpTo();
 							const fullRest =
 								beats.length === 1 &&
 								!X.refs(beat.child("Notes")).length &&
@@ -265,6 +345,19 @@ export class GuitarProDocumentReader {
 								fullRest,
 								previousNotes,
 							);
+						}
+						if (pedalTrack && pedals.length) {
+							for (const pedal of pedals) {
+								cursor = this.effects.emitPedal(
+									measure,
+									pedal.type,
+									staff.id,
+									Math.round(pedal.position * barBeats * divisions),
+									cursor,
+									false,
+								);
+							}
+							pedals.length = 0;
 						}
 					}
 				}
@@ -339,28 +432,17 @@ export class GuitarProDocumentReader {
 			}
 			barOffset += staves.length;
 		}
-		return doc;
-	}
-	private checkTrackAutomations(track: MElement): void {
-		for (const mElement of track
-			.child("Automations")
-			?.childrenNamed("Automation") ?? []) {
-			const type = mElement.child("Type")?.text;
-			if (
-				type === "Sound" &&
-				Number(mElement.child("Bar")?.text ?? 0) === 0 &&
-				Number(mElement.child("Position")?.text ?? 0) <= 0
-			) {
-				continue;
-			}
-			this.values.unsupported("instrument changes or track automation");
+		if (multiTrackMultiBarRest || perTrackMultiBarRest.some(Boolean)) {
+			applyMultiBarRests(doc, multiTrackMultiBarRest, perTrackMultiBarRest);
 		}
+		return doc;
 	}
 	private staff(
 		node: MElement,
 		track: MElement,
 		id: string,
 		drums: Drums | null,
+		transposition: GuitarProTrackTransposition,
 		show?: boolean,
 	): StaffContext {
 		const tuning = X.refs(X.property(node, "Tuning")?.child("Pitches")).map(
@@ -394,6 +476,7 @@ export class GuitarProDocumentReader {
 			tuning,
 			capo,
 			tablature: !drums && (show ?? tuning.length > 0),
+			transposition,
 			diagrams,
 			chords: new Map(),
 			drums,
@@ -455,7 +538,7 @@ export class GuitarProDocumentReader {
 		if (text === "NoTripletFeel") {
 			return null;
 		}
-		const feel = TRIPLET_FEELS[text];
+		const feel = TRIPLET_FEELS.get(text);
 		if (!feel) {
 			this.values.unsupported(`triplet feel ${text}`);
 			return null;
@@ -487,14 +570,14 @@ export class GuitarProDocumentReader {
 				continue;
 			}
 			const [value, unit = "2"] = X.refs(mElement.child("Value"));
-			const factors: Record<string, number> = {
-				"1": 0.5,
-				"2": 1,
-				"3": 1.5,
-				"4": 2,
-				"5": 3,
-			};
-			const factor = required(factors[unit], "GPIF tempo unit");
+			const factors: ReadonlyMap<string, number> = new Map([
+				["1", 0.5],
+				["2", 1],
+				["3", 1.5],
+				["4", 2],
+				["5", 3],
+			]);
+			const factor = required(factors.get(unit), "GPIF tempo unit");
 			const tempo = Number(value) * factor;
 			if (!Number.isFinite(tempo) || tempo <= 0) {
 				throw new Error("Invalid GPIF tempo");
@@ -573,7 +656,7 @@ export class GuitarProDocumentReader {
 		const node = master.child("Directions");
 		for (const target of node?.childrenNamed("Target") ?? []) {
 			const name = target.text?.trim() ?? "";
-			const spec = TARGETS[name];
+			const spec = TARGETS.get(name);
 			if (!spec) {
 				this.values.unsupported(`direction ${name}`);
 			} else if (spec.kind === "fine") {
@@ -595,31 +678,27 @@ export class GuitarProDocumentReader {
 	}
 	private readStaff(
 		staff: StaffContext,
-		bar: MElement,
+		bar: MElement | null,
 		master: MElement,
 		measure: Measure,
 	): void {
-		const clef = bar.child("Clef")?.text ?? (staff.drums ? "Neutral" : "G2");
-		if (clef === "Neutral" && !staff.drums) {
-			throw new Error(
-				"Guitar Pro neutral clefs are only supported on percussion tracks",
-			);
-		}
-		if (!["G2", "F4", "C3", "C4", "Neutral"].includes(clef)) {
-			throw new Error(`Unsupported Guitar Pro clef: ${clef}`);
-		}
 		if (
-			bar.child("Ottavia")?.text &&
+			bar?.child("Ottavia")?.text &&
 			bar.child("Ottavia")?.text !== "Regular"
 		) {
 			this.values.unsupported("octave clefs");
 		}
 		const key = master.child("Key");
-		const fifths = GuitarProValues.integer(
+		const concertFifths = GuitarProValues.integer(
 			Number(key?.child("AccidentalCount")?.text ?? 0),
 			"key fifths",
 			-7,
 			7,
+		);
+		const fifths = writtenKeyFifths(
+			concertFifths,
+			staff.transposition,
+			key?.child("TransposeAs")?.text,
 		);
 		const mode = key?.child("Mode")?.text ?? "Major";
 		if (!["Major", "Minor"].includes(mode)) {
@@ -630,11 +709,22 @@ export class GuitarProDocumentReader {
 			mode: mode === "Minor" ? "minor" : "major",
 			staff: staff.id,
 		});
-		measure.setClef(
-			clef === "Neutral"
-				? { sign: "percussion", staff: staff.id }
-				: { sign: clef[0]!, line: Number(clef[1]), staff: staff.id },
-		);
+		if (bar || measure.index === 0) {
+			const clef = bar?.child("Clef")?.text ?? (staff.drums ? "Neutral" : "G2");
+			if (clef === "Neutral" && !staff.drums) {
+				throw new Error(
+					"Guitar Pro neutral clefs are only supported on percussion tracks",
+				);
+			}
+			if (!["G2", "F4", "C3", "C4", "Neutral"].includes(clef)) {
+				throw new Error(`Unsupported Guitar Pro clef: ${clef}`);
+			}
+			measure.setClef(
+				clef === "Neutral"
+					? { sign: "percussion", staff: staff.id }
+					: { sign: clef[0]!, line: Number(clef[1]), staff: staff.id },
+			);
+		}
 		if (measure.index === 0 && staff.tablature && staff.tuning.length) {
 			const details = new StaffDetails();
 			details.setAttribute("number", staff.id);
@@ -649,7 +739,23 @@ export class GuitarProDocumentReader {
 				details.append(tuning);
 			}
 			appendValue(details, "capo", String(staff.capo));
-			measure.getOrCreateAttributes().append(details);
+			placeInAttributes(measure.getOrCreateAttributes(), details);
+		}
+		if (
+			measure.index === 0 &&
+			!staff.drums &&
+			(staff.transposition.chromatic !== 0 || staff.transposition.octave !== 0)
+		) {
+			measure.setTranspose({
+				...(staff.transposition.chromatic !== 0
+					? { diatonic: staff.transposition.diatonic }
+					: {}),
+				chromatic: staff.transposition.chromatic,
+				...(staff.transposition.octave !== 0
+					? { octaveChange: staff.transposition.octave }
+					: {}),
+				staff: staff.id,
+			});
 		}
 	}
 	private rhythm(beat: MElement): Rhythm {
@@ -662,7 +768,7 @@ export class GuitarProDocumentReader {
 			node.child("NoteValue")?.text,
 			"GPIF note value",
 		).toLowerCase();
-		if (GuitarProValues.durations[type] == null) {
+		if (!GuitarProValues.durations.has(type)) {
 			throw new Error(`Unsupported Guitar Pro duration: ${type}`);
 		}
 		const dots = GuitarProValues.integer(
@@ -686,9 +792,12 @@ export class GuitarProDocumentReader {
 		);
 		return { type, dots, actual, normal };
 	}
-	private divisions(bars: MElement[]): number {
+	private divisions(bars: (MElement | null)[]): number {
 		let divisions = 256;
 		for (const bar of bars) {
+			if (!bar) {
+				continue;
+			}
 			for (const id of X.refs(bar.child("Voices"))) {
 				if (id === "-1") {
 					continue;
@@ -730,7 +839,7 @@ export class GuitarProDocumentReader {
 			measure.child("attributes")!.child("divisions")!.text,
 		);
 		let beats = GuitarProValues.beats(
-			GuitarProValues.durations[rhythm.type]!,
+			GuitarProValues.durations.get(rhythm.type)!,
 			rhythm,
 		);
 		if (fullRest) {
@@ -769,7 +878,13 @@ export class GuitarProDocumentReader {
 			: [];
 		const notes: (MElement | null)[] = sources.length ? sources : [null];
 		const chord: Note[] = [];
-		const beatVibrato = beat?.child("Vibrato")?.text;
+		const active = (value: string | null | undefined) =>
+			value && value !== "None" ? value : undefined;
+		const beatVibrato =
+			active(beat?.child("Vibrato")?.text) ??
+			(beat
+				? active(X.property(beat, "VibratoWTremBar")?.child("Strength")?.text)
+				: undefined);
 		for (const [index, source] of notes.entries()) {
 			const note = new Note();
 			chord.push(note);
@@ -790,12 +905,24 @@ export class GuitarProDocumentReader {
 				drum = this.drum(source, staff.drums);
 				note.setUnpitched(displayOfStaffLine(staff.drums.kit[drum]!.staffLine));
 			} else if (source) {
-				pitch = this.pitch(source, staff);
+				const soundingMidi = this.pitch(source, staff);
+				pitch = GuitarProValues.integer(
+					soundingMidi - staff.transposition.shift,
+					"written MIDI pitch",
+					0,
+					127,
+				);
 				note.append(
 					buildPitch(
-						GuitarProValues.pitch(pitch, {
-							flats: (measure.getKey(staff.id)?.fifths ?? 0) < 0,
-						}),
+						this.explicitPitch(
+							source,
+							pitch,
+							soundingMidi,
+							staff.transposition,
+						) ??
+							GuitarProValues.pitch(pitch, {
+								flats: (measure.getKey(staff.id)?.fifths ?? 0) < 0,
+							}),
 					),
 				);
 			} else {
@@ -824,7 +951,10 @@ export class GuitarProDocumentReader {
 			if (source) {
 				this.readNote(source, note, staff);
 				this.readWhammy(beat, note);
-				this.readVibrato(source.child("Vibrato")?.text ?? beatVibrato, note);
+				this.readVibrato(
+					active(source.child("Vibrato")?.text) ?? beatVibrato,
+					note,
+				);
 				const string = X.property(source, "String")?.child("String")?.text;
 				const key = staff.drums
 					? `${voice}:drum${drum}`
@@ -969,6 +1099,8 @@ export class GuitarProDocumentReader {
 				channel: drums.channel,
 				program: drums.program,
 				unpitched: drum.output + 1,
+				...(drums.volume !== null ? { volume: drums.volume } : {}),
+				...(drums.pan !== null ? { pan: drums.pan } : {}),
 			});
 		}
 		note.setInstrumentIds([id]);
@@ -1015,9 +1147,7 @@ export class GuitarProDocumentReader {
 		if (pitch) {
 			const accidental = pitch.child("Accidental")?.text ?? "";
 			const alter = required(
-				({ "": 0, "#": 1, b: -1, x: 2, bb: -2 } as Record<string, number>)[
-					accidental
-				],
+				GPIF_ACCIDENTALS.get(accidental),
 				"GPIF accidental",
 			);
 			return GuitarProValues.midi({
@@ -1038,13 +1168,78 @@ export class GuitarProDocumentReader {
 				127,
 			);
 		}
+		const transposed = this.readGpifPitch(note, "TransposedPitch");
+		if (transposed) {
+			return GuitarProValues.integer(
+				GuitarProValues.midi(transposed) + staff.transposition.shift,
+				"MIDI pitch",
+				0,
+				127,
+			);
+		}
 		throw new Error("Guitar Pro note has no usable pitch");
+	}
+	/** Explicit GPIF written pitch spelling when it agrees with the written MIDI pitch; null otherwise. */
+	private explicitPitch(
+		note: MElement,
+		writtenMidi: number,
+		soundingMidi: number,
+		transposition: GuitarProTrackTransposition,
+	): PitchSpec | null {
+		if (transposition.shift !== 0) {
+			const transposed = this.readGpifPitch(note, "TransposedPitch");
+			if (transposed && this.matchesMidi(transposed, writtenMidi)) {
+				return transposed;
+			}
+			const concert = this.readGpifPitch(note, "ConcertPitch");
+			if (concert && this.matchesMidi(concert, soundingMidi)) {
+				const spelled = transposePitch(concert, {
+					diatonic: -transposition.diatonic,
+					chromatic: -transposition.chromatic,
+					octaveChange: -transposition.octave,
+				});
+				if (
+					spelled.alter >= -2 &&
+					spelled.alter <= 2 &&
+					this.matchesMidi(spelled, writtenMidi)
+				) {
+					return spelled;
+				}
+			}
+			return null;
+		}
+		const concert =
+			this.readGpifPitch(note, "ConcertPitch") ??
+			this.readGpifPitch(note, "TransposedPitch");
+		return concert && this.matchesMidi(concert, writtenMidi) ? concert : null;
+	}
+	private readGpifPitch(note: MElement, name: string): PitchSpec | null {
+		const pitch = X.property(note, name)?.child("Pitch");
+		if (!pitch) {
+			return null;
+		}
+		const step = pitch.child("Step")?.text;
+		const octaveText = pitch.child("Octave")?.text;
+		const alter = GPIF_ACCIDENTALS.get(pitch.child("Accidental")?.text ?? "");
+		if (!step || octaveText == null || alter == null) {
+			return null;
+		}
+		const octave = Number(octaveText) - 1;
+		if (!Number.isInteger(octave)) {
+			return null;
+		}
+		return { step, octave, alter };
+	}
+	private matchesMidi(spec: PitchSpec, midi: number): boolean {
+		try {
+			return GuitarProValues.midi(spec) === midi;
+		} catch {
+			return false;
+		}
 	}
 	private readNote(source: MElement, note: Note, staff: StaffContext): void {
 		if (
-			["Trill", "LeftFingering", "RightFingering", "Ornament"].some((tag) =>
-				source.child(tag),
-			) ||
+			["LeftFingering", "RightFingering"].some((tag) => source.child(tag)) ||
 			source
 				.child("Properties")
 				?.childrenNamed("Property")
@@ -1053,6 +1248,21 @@ export class GuitarProDocumentReader {
 				)
 		) {
 			this.values.unsupported("note techniques");
+		}
+		if (X.property(source, "ShowStringNumber")?.child("Enable")) {
+			this.values.unsupported("string number display");
+		}
+		if (source.child("Trill")?.text?.trim()) {
+			addOrnament(note, "trill-mark");
+		}
+		const ornament = source.child("Ornament")?.text?.trim();
+		if (ornament && ornament !== "None") {
+			const mapped = BAROQUE_ORNAMENTS.get(ornament);
+			if (!mapped) {
+				this.values.unsupported(`ornament ${ornament}`);
+			} else {
+				addOrnament(note, mapped);
+			}
 		}
 		this.readTechniques(source, note);
 		const string = X.property(source, "String")?.child("String")?.text;
@@ -1072,7 +1282,10 @@ export class GuitarProDocumentReader {
 		} else if (accent & 8) {
 			note.addArticulation("accent");
 		}
-		if (accent & ~13) {
+		if (accent & 16) {
+			note.addArticulation("tenuto");
+		}
+		if (accent & ~29) {
 			this.values.unsupported("note accent");
 		}
 	}
@@ -1097,11 +1310,14 @@ export class GuitarProDocumentReader {
 		if (source.child("LetRing")) {
 			note.setLetRing(true);
 		}
-		const harmonicType = X.property(source, "HarmonicType")?.child(
-			"HType",
-		)?.text;
-		if (harmonicType != null || enabled("Harmonic")) {
-			const spec = GuitarProValues.harmonic(harmonicType ?? "Natural");
+		const harmonicType = X.property(source, "HarmonicType")
+			?.child("HType")
+			?.text?.trim();
+		if (
+			harmonicType !== "NoHarmonic" &&
+			(harmonicType || enabled("Harmonic"))
+		) {
+			const spec = GuitarProValues.harmonic(harmonicType || "Natural");
 			if (spec) {
 				note.setHarmonic(spec);
 			} else {
@@ -1139,15 +1355,32 @@ export class GuitarProDocumentReader {
 	}
 	private readWhammy(beat: MElement | null, note: Note): void {
 		const whammy = beat?.child("Whammy");
-		if (!whammy) {
+		let bar: ReturnType<typeof GuitarProValues.whammy>;
+		if (whammy) {
+			const value = (name: string) => Number(whammy.getAttribute(name) ?? 0);
+			bar = GuitarProValues.whammy(
+				value("originValue"),
+				[value("middleValue")],
+				value("destinationValue"),
+			);
+		} else if (
+			beat &&
+			(X.property(beat, "WhammyBar")?.child("Enable") ||
+				(!X.property(beat, "WhammyBar") &&
+					(X.property(beat, "WhammyBarOriginValue") ||
+						X.property(beat, "WhammyBarMiddleValue") ||
+						X.property(beat, "WhammyBarDestinationValue"))))
+		) {
+			const value = (name: string) =>
+				Number(X.property(beat, name)?.child("Float")?.text ?? 0);
+			bar = GuitarProValues.whammy(
+				value("WhammyBarOriginValue"),
+				[value("WhammyBarMiddleValue")],
+				value("WhammyBarDestinationValue"),
+			);
+		} else {
 			return;
 		}
-		const value = (name: string) => Number(whammy.getAttribute(name) ?? 0);
-		const bar = GuitarProValues.whammy(
-			value("originValue"),
-			[value("middleValue")],
-			value("destinationValue"),
-		);
 		if (bar === "none") {
 			return;
 		}
@@ -1221,10 +1454,12 @@ export class GuitarProDocumentReader {
 			"Slap",
 			"Pop",
 			"Tap",
-			"Wah",
+			"DeadSlapped",
 		];
-		const props = ["WhammyBar", "Slapped", "Popped", "PalmMuted", "LetRing"];
+		const props = ["Slapped", "Popped", "PalmMuted", "LetRing", "Rasgueado"];
+		const wah = beat.child("Wah")?.text?.trim();
 		if (
+			(wah && wah !== "None") ||
 			tags.some((tag) => beat.child(tag)) ||
 			beat
 				.child("Properties")
@@ -1252,6 +1487,7 @@ interface StaffContext {
 	tuning: number[];
 	capo: number;
 	tablature: boolean;
+	transposition: GuitarProTrackTransposition;
 	/** `DiagramCollection` items by id, read on first reference. */
 	diagrams: Map<string, MElement>;
 	chords: Map<string, HarmonySpec | null>;
@@ -1265,6 +1501,8 @@ interface Drums {
 	part: Part;
 	channel: number;
 	program: number;
+	volume: number | null;
+	pan: number | null;
 	declared: Set<number>;
 }
 interface Rhythm {
@@ -1274,14 +1512,22 @@ interface Rhythm {
 	normal: number;
 }
 
+const GPIF_ACCIDENTALS: ReadonlyMap<string, number> = new Map([
+	["", 0],
+	["#", 1],
+	["b", -1],
+	["x", 2],
+	["bb", -2],
+]);
+
 /** GPIF `Target` names as the landmarks they write; Fine goes where a jump would, at the bar's end. */
-const TARGETS: Record<string, NavigationSpec> = {
-	Segno: { kind: "segno", id: "segno" },
-	SegnoSegno: { kind: "segno", id: "segno-segno" },
-	Coda: { kind: "coda", id: "coda" },
-	DoubleCoda: { kind: "coda", id: "double-coda" },
-	Fine: { kind: "fine" },
-};
+const TARGETS: ReadonlyMap<string, NavigationSpec> = new Map([
+	["Segno", { kind: "segno", id: "segno" }],
+	["SegnoSegno", { kind: "segno", id: "segno-segno" }],
+	["Coda", { kind: "coda", id: "coda" }],
+	["DoubleCoda", { kind: "coda", id: "double-coda" }],
+	["Fine", { kind: "fine" }],
+]);
 
 /** What a GPIF jump's `Al...` ending plays to and prints. */
 const JUMP_UNTIL: Record<string, { until: "fine" | "coda"; suffix: string }> = {
@@ -1325,14 +1571,194 @@ function jumpSpec(name: string): NavigationSpec | null {
 }
 
 /** GPIF `TripletFeel` values as the swing each plays: on-beat:off-beat and the unit it divides. */
-const TRIPLET_FEELS: Record<
+const TRIPLET_FEELS: ReadonlyMap<
 	string,
 	{ first: number; second: number; unit: number }
-> = {
-	Triplet8th: { first: 2, second: 1, unit: 0.5 },
-	Triplet16th: { first: 2, second: 1, unit: 0.25 },
-	Dotted8th: { first: 3, second: 1, unit: 0.5 },
-	Dotted16th: { first: 3, second: 1, unit: 0.25 },
-	Scottish8th: { first: 1, second: 3, unit: 0.5 },
-	Scottish16th: { first: 1, second: 3, unit: 0.25 },
-};
+> = new Map([
+	["Triplet8th", { first: 2, second: 1, unit: 0.5 }],
+	["Triplet16th", { first: 2, second: 1, unit: 0.25 }],
+	["Dotted8th", { first: 3, second: 1, unit: 0.5 }],
+	["Dotted16th", { first: 3, second: 1, unit: 0.25 }],
+	["Scottish8th", { first: 1, second: 3, unit: 0.5 }],
+	["Scottish16th", { first: 1, second: 3, unit: 0.25 }],
+]);
+
+function addOrnament(note: Note, type: OrnamentType): void {
+	let notations = note.childrenNamed("notations")[0];
+	if (!notations) {
+		notations = new MElement("notations");
+		note.append(notations);
+	}
+	let ornaments = notations.childrenNamed("ornaments")[0];
+	if (!ornaments) {
+		ornaments = new MElement("ornaments");
+		notations.append(ornaments);
+	}
+	ornaments.append(new Ornament(type));
+}
+
+/**
+ * Mark runs of two or more consecutive empty bars with `<measure-style><multiple-rest>`
+ * for each part whose PartConfiguration enables multi-bar rests.
+ */
+function applyMultiBarRests(
+	doc: MDocument,
+	multiTrack: boolean,
+	perTrack: readonly boolean[],
+): void {
+	const parts = doc.score.parts;
+	for (const [partIndex, part] of parts.entries()) {
+		const own = perTrack[partIndex] === true;
+		if (!own && !multiTrack) {
+			continue;
+		}
+		const checkedParts = own ? [part] : parts;
+		let runStart = -1;
+		let runLength = 0;
+		const flush = () => {
+			if (runLength >= 2) {
+				part.measures[runStart]!.addMeasureStyle({
+					kind: "multiple-rest",
+					count: runLength,
+				});
+			}
+			runStart = -1;
+			runLength = 0;
+		};
+		for (
+			let measureIndex = 0;
+			measureIndex < part.measures.length;
+			measureIndex++
+		) {
+			const empty = checkedParts.every((checkedPart) =>
+				isEmptyMultiRestBar(checkedPart.measures[measureIndex]!),
+			);
+			if (!empty) {
+				flush();
+				continue;
+			}
+			if (
+				runLength > 0 &&
+				checkedParts.some((checkedPart) =>
+					startsMultiRestBoundary(checkedPart, measureIndex),
+				)
+			) {
+				flush();
+			}
+			if (runLength === 0) {
+				runStart = measureIndex;
+			}
+			runLength++;
+			if (
+				checkedParts.some((checkedPart) =>
+					endsMultiRestBoundary(checkedPart.measures[measureIndex]!),
+				)
+			) {
+				flush();
+			}
+		}
+		flush();
+	}
+}
+
+function isEmptyMultiRestBar(measure: Measure): boolean {
+	if (
+		measure.isImplicit ||
+		measure.harmonies.length > 0 ||
+		measure.notes.length === 0 ||
+		measure.notes.some((note) => !note.isRest || note.fermataShape)
+	) {
+		return false;
+	}
+	for (const direction of measure.directions) {
+		const sound = direction.sound;
+		const isNavigationJump =
+			sound != null &&
+			(sound.fine ||
+				sound.daCapo ||
+				sound.dalSegno != null ||
+				sound.toCoda != null);
+		if (
+			direction.pedals.length > 0 ||
+			direction.octaveShifts.length > 0 ||
+			direction.rehearsals.length > 0 ||
+			direction.wedges.length > 0 ||
+			direction.brackets.length > 0 ||
+			direction.dashes.length > 0 ||
+			direction.otherDirections.length > 0 ||
+			(direction.words.length > 0 && !isNavigationJump)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function startsMultiRestBoundary(part: Part, index: number): boolean {
+	if (index <= 0) {
+		return true;
+	}
+	const current = part.measures[index]!;
+	const previous = part.measures[index - 1]!;
+	if (
+		current.getTime()?.beats !== previous.getTime()?.beats ||
+		current.getTime()?.beatType !== previous.getTime()?.beatType
+	) {
+		return true;
+	}
+	for (let staff = 1; staff <= current.staveCount; staff++) {
+		const id = String(staff);
+		const curKey = current.getKey(id);
+		const prevKey = previous.getKey(id);
+		if (curKey?.fifths !== prevKey?.fifths || curKey?.mode !== prevKey?.mode) {
+			return true;
+		}
+		const curClef = current.getClef(id);
+		const prevClef = previous.getClef(id);
+		if (curClef?.sign !== prevClef?.sign || curClef?.line !== prevClef?.line) {
+			return true;
+		}
+	}
+	if (
+		current.barlines.some(
+			(barline) =>
+				barline.repeat === "forward" || barline.ending?.type === "start",
+		)
+	) {
+		return true;
+	}
+	return (
+		current.directions.some(
+			(direction) =>
+				direction.navigations.length > 0 || direction.metronomes.length > 0,
+		) ||
+		current.sounds.some(
+			(sound) =>
+				sound.segno != null ||
+				sound.coda != null ||
+				sound.tempo != null ||
+				sound.swing != null,
+		)
+	);
+}
+
+function endsMultiRestBoundary(measure: Measure): boolean {
+	if (
+		measure.barlines.some(
+			(barline) =>
+				barline.repeat === "backward" ||
+				barline.barStyle === "light-light" ||
+				barline.ending?.type === "stop" ||
+				barline.ending?.type === "discontinue",
+		)
+	) {
+		return true;
+	}
+	return measure.sounds.some(
+		(sound) =>
+			sound.fine ||
+			sound.daCapo ||
+			sound.dalSegno != null ||
+			sound.toCoda != null,
+	);
+}

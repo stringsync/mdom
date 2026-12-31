@@ -104,7 +104,7 @@ export function emitPreNoteDecorations(
 			});
 			continue;
 		}
-		const nav = NAVIGATION_DECORATIONS[lowered];
+		const nav = NAVIGATION_DECORATIONS.get(lowered);
 		if (nav) {
 			measure.addNavigation({ ...nav, onset });
 		}
@@ -121,11 +121,11 @@ export function applyNoteDecorations(
 		const lowered = raw.toLowerCase();
 		if (
 			DYNAMIC_DECORATIONS.has(lowered) ||
-			NAVIGATION_DECORATIONS[lowered] !== undefined
+			NAVIGATION_DECORATIONS.has(lowered)
 		) {
 			continue;
 		}
-		const articulation = ARTICULATION_DECORATIONS[lowered];
+		const articulation = ARTICULATION_DECORATIONS.get(lowered);
 		if (articulation) {
 			note.addArticulation(articulation);
 			continue;
@@ -177,29 +177,29 @@ const DYNAMIC_DECORATIONS = new Set([
 	"rf",
 ]);
 
-const ARTICULATION_DECORATIONS: Readonly<Record<string, string>> = {
-	staccato: "staccato",
-	accent: "accent",
-	emphasis: "accent",
-	">": "accent",
-	tenuto: "tenuto",
-	marcato: "strong-accent",
-	"^": "strong-accent",
-	breath: "breath-mark",
-};
+const ARTICULATION_DECORATIONS: ReadonlyMap<string, string> = new Map([
+	["staccato", "staccato"],
+	["accent", "accent"],
+	["emphasis", "accent"],
+	[">", "accent"],
+	["tenuto", "tenuto"],
+	["marcato", "strong-accent"],
+	["^", "strong-accent"],
+	["breath", "breath-mark"],
+]);
 
-const NAVIGATION_DECORATIONS: Readonly<Record<string, NavigationSpec>> = {
-	segno: { kind: "segno" },
-	coda: { kind: "coda" },
-	fine: { kind: "fine" },
-	"d.c.": { kind: "da-capo" },
-	"d.c.alfine": { kind: "da-capo", until: "fine" },
-	"d.c.alcoda": { kind: "da-capo", until: "coda" },
-	"d.s.": { kind: "dal-segno" },
-	"d.s.alfine": { kind: "dal-segno", until: "fine" },
-	"d.s.alcoda": { kind: "dal-segno", until: "coda" },
-	dacoda: { kind: "to-coda" },
-};
+const NAVIGATION_DECORATIONS: ReadonlyMap<string, NavigationSpec> = new Map([
+	["segno", { kind: "segno" }],
+	["coda", { kind: "coda" }],
+	["fine", { kind: "fine" }],
+	["d.c.", { kind: "da-capo" }],
+	["d.c.alfine", { kind: "da-capo", until: "fine" }],
+	["d.c.alcoda", { kind: "da-capo", until: "coda" }],
+	["d.s.", { kind: "dal-segno" }],
+	["d.s.alfine", { kind: "dal-segno", until: "fine" }],
+	["d.s.alcoda", { kind: "dal-segno", until: "coda" }],
+	["dacoda", { kind: "to-coda" }],
+]);
 
 function stripAtOffsetPrefix(raw: string): string {
 	let pos = 0;

@@ -327,7 +327,7 @@ function moveKey(key: Key, interval: PitchInterval): Edit {
 					if (
 						accidental?.tag === "key-accidental" &&
 						glyph &&
-						PLAIN_ACCIDENTALS.has(accidental.text ?? "")
+						PLAIN_ACCIDENTALS.has(accidental.text?.trim() ?? "")
 					) {
 						accidental.setText(glyph);
 					}
@@ -355,13 +355,14 @@ function moveHarmony(harmony: MElement, interval: PitchInterval): Edit[] {
 	] as const) {
 		for (const element of harmony.childrenNamed(block)) {
 			const step = element.child(stepTag);
-			if (!step?.text) {
+			const stepText = step?.text?.trim();
+			if (!step || !stepText) {
 				continue;
 			}
 			const alter = element.child(alterTag);
 			const to = transposePitch(
 				{
-					step: step.text,
+					step: stepText,
 					alter: alter?.text != null ? Number(alter.text) : 0,
 					octave: 4,
 				},

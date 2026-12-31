@@ -95,9 +95,11 @@ sound from the exported instrument family.
 
 The first supported subset includes:
 
-- Pitched and percussion parts, and four voices per staff. A Guitar Pro track holds at most
-  two staves, so a part with more exports as consecutive tracks of up to two
-  staves each, which import back as separate parts.
+- Pitched and percussion parts, and up to four active voices per staff per
+  measure (scores using more than four distinct voice IDs across measures are
+  compacted into GPIF's four sticky voice slots on export). A Guitar Pro track
+  holds at most two staves, so a part with more exports as consecutive tracks of
+  up to two staves each, which import back as separate parts.
 - Notes, rests, chords, whole through 256th durations, up to three dots,
   tuplet ratios, grace notes, and ties across measures.
 - String/fret positions, open strings, nonstandard tuning, and a fixed capo.
@@ -182,7 +184,7 @@ round-trip as a `<wavy-line>` over each note (a wide one names the
 trills, throw by default. To deliberately
 discard unsupported annotations, pass `{ unsupported: 'omit' }` as the last
 argument to either parser or serializer methods, and pass a
-`core/events` `Dispatcher` as `events` and listen for `unsupported` to hear each feature it drops. Invalid core
+`core/events` `Dispatcher` as `events` and listen for `unsupported` to hear each feature it drops. For non-Western Guitar Pro 3-5 files whose binary text is not UTF-8 or `windows-1252`, pass `{ encoding: 'windows-1251' }` (or another `TextDecoder` label) to `GuitarProParser`. Invalid core
 data still throws:
 for example, missing string assignments on a tuned staff, pitch/fret mismatches,
 inconsistent durations, or mismatched meters across parts. `.gpx`

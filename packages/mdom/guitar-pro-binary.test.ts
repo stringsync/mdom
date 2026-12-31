@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { GuitarProBinaryCursor } from "./guitar-pro-binary-cursor";
 import { GuitarProBinaryReader } from "./guitar-pro-binary-reader";
-import { GuitarProParser, MusicXMLSerializer } from "./index";
+import {
+	GuitarProParser,
+	GuitarProSerializer,
+	MusicXMLSerializer,
+} from "./index";
 
 const fixture = (name: string) =>
 	Bun.file(new URL(`./fixtures/guitar-pro/${name}`, import.meta.url))
@@ -11,6 +16,10 @@ const musicXml = async (name: string, opts = {}) =>
 	new MusicXMLSerializer().serializeToString(
 		await new GuitarProParser().parseFromBytes(await fixture(name), opts),
 	);
+
+// GP3-5 MIDI channel volumes (0-16) and GP7 RSE ChannelStrip fader levels differ on the same corpus scores.
+const musicXmlWithoutVolume = async (name: string, opts = {}) =>
+	(await musicXml(name, opts)).replace(/\s*<volume>[^<]*<\/volume>/g, "");
 
 const omit = { unsupported: "omit" } as const;
 
@@ -24,27 +33,33 @@ const versionHeader = (version: string) => {
 describe("Guitar Pro 3, 4 and 5 binary import", () => {
 	// alphaTab's guitarpro5 corpus holds the same scores as its guitarpro7 corpus.
 	it("reads key-signatures.gp5 as the same score as key-signatures.gp", async () => {
-		expect(await musicXml("key-signatures.gp5")).toBe(
-			await musicXml("key-signatures.gp"),
+		expect(await musicXmlWithoutVolume("key-signatures.gp5")).toBe(
+			await musicXmlWithoutVolume("key-signatures.gp"),
 		);
 	});
 
 	it("reads notes.gp5 as the same score as notes.gp", async () => {
-		expect(await musicXml("notes.gp5")).toBe(await musicXml("notes.gp"));
+		expect(await musicXmlWithoutVolume("notes.gp5")).toBe(
+			await musicXmlWithoutVolume("notes.gp"),
+		);
 	});
 
 	it("reads repeat-close.gp5 as the same score as repeat-close.gp", async () => {
-		expect(await musicXml("repeat-close.gp5")).toBe(
-			await musicXml("repeat-close.gp"),
+		expect(await musicXmlWithoutVolume("repeat-close.gp5")).toBe(
+			await musicXmlWithoutVolume("repeat-close.gp"),
 		);
 	});
 
 	it("reads strings.gp5 as the same score as strings.gp", async () => {
-		expect(await musicXml("strings.gp5")).toBe(await musicXml("strings.gp"));
+		expect(await musicXmlWithoutVolume("strings.gp5")).toBe(
+			await musicXmlWithoutVolume("strings.gp"),
+		);
 	});
 
 	it("reads tuplets.gp5 as the same score as tuplets.gp", async () => {
-		expect(await musicXml("tuplets.gp5")).toBe(await musicXml("tuplets.gp"));
+		expect(await musicXmlWithoutVolume("tuplets.gp5")).toBe(
+			await musicXmlWithoutVolume("tuplets.gp"),
+		);
 	});
 
 	it("reads the meters of time-signatures.gp5", async () => {
@@ -85,50 +100,52 @@ describe("Guitar Pro 3, 4 and 5 binary import", () => {
 	});
 
 	it("reads grace notes with their effects as the GP7 score does", async () => {
-		expect(await musicXml("grace.gp5")).toBe(await musicXml("grace.gp"));
+		expect(await musicXmlWithoutVolume("grace.gp5")).toBe(
+			await musicXmlWithoutVolume("grace.gp"),
+		);
 	});
 
 	// GP5 and its GP7 re-save differ only in a bar's trailing rest and its default dynamic.
 	it("reads bends.gp5 as the same score as bends.gp", async () => {
-		expect(await musicXml("bends.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("bends.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("bends.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("bends.gp", { unsupported: "omit" }));
 	});
 
 	it("reads dead.gp5 as the same score as dead.gp", async () => {
-		expect(await musicXml("dead.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("dead.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("dead.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("dead.gp", { unsupported: "omit" }));
 	});
 
 	it("reads hammer.gp5 as the same score as hammer.gp", async () => {
-		expect(await musicXml("hammer.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("hammer.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("hammer.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("hammer.gp", { unsupported: "omit" }));
 	});
 
 	it("reads slides.gp5 as the same score as slides.gp", async () => {
-		expect(await musicXml("slides.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("slides.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("slides.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("slides.gp", { unsupported: "omit" }));
 	});
 
 	it("reads strokes.gp5 as the same score as strokes.gp", async () => {
-		expect(await musicXml("strokes.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("strokes.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("strokes.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("strokes.gp", { unsupported: "omit" }));
 	});
 
 	it("reads tremolo.gp5 as the same score as tremolo.gp", async () => {
-		expect(await musicXml("tremolo.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("tremolo.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("tremolo.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("tremolo.gp", { unsupported: "omit" }));
 	});
 
 	it("reads vibrato.gp5 as the same score as vibrato.gp", async () => {
-		expect(await musicXml("vibrato.gp5", { unsupported: "omit" })).toBe(
-			await musicXml("vibrato.gp", { unsupported: "omit" }),
-		);
+		expect(
+			await musicXmlWithoutVolume("vibrato.gp5", { unsupported: "omit" }),
+		).toBe(await musicXmlWithoutVolume("vibrato.gp", { unsupported: "omit" }));
 	});
 
 	/** The `pattern` matches of both scores, in order. */
@@ -201,14 +218,14 @@ describe("Guitar Pro 3, 4 and 5 binary import", () => {
 	});
 
 	it("applies the unsupported option to effects with no MusicXML equivalent", async () => {
-		expect(musicXml("harmonics.gp5")).rejects.toThrow("Semi harmonics");
+		await expect(musicXml("harmonics.gp5")).rejects.toThrow("Semi harmonics");
 		expect(await musicXml("harmonics.gp5", { unsupported: "omit" })).toContain(
 			"<harmonic>",
 		);
 	});
 
 	it("rejects Guitar Pro 2 files by version", async () => {
-		expect(
+		await expect(
 			new GuitarProParser().parseFromBytes(
 				versionHeader("FICHIER GUITAR PRO v2.21"),
 			),
@@ -225,93 +242,93 @@ describe("Guitar Pro 3, 4 and 5 binary import", () => {
 	it("throws a clear error for a truncated file", async () => {
 		const bytes = await fixture("notes.gp5");
 
-		expect(
+		await expect(
 			new GuitarProParser().parseFromBytes(bytes.subarray(0, 400)),
 		).rejects.toThrow("ends unexpectedly");
 	});
 
 	// alphaTab's guitarpro3 and guitarpro4 corpora hold the scores of its guitarpro7 one.
 	it("reads notes.gp3 as the same score as notes.gp", async () => {
-		expect(await musicXml("notes.gp3", omit)).toBe(
-			await musicXml("notes.gp", omit),
+		expect(await musicXmlWithoutVolume("notes.gp3", omit)).toBe(
+			await musicXmlWithoutVolume("notes.gp", omit),
 		);
 	});
 
 	it("reads notes.gp4 as the same score as notes.gp", async () => {
-		expect(await musicXml("notes.gp4", omit)).toBe(
-			await musicXml("notes.gp", omit),
+		expect(await musicXmlWithoutVolume("notes.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("notes.gp", omit),
 		);
 	});
 
 	it("reads strings.gp3 as the same score as strings.gp", async () => {
-		expect(await musicXml("strings.gp3", omit)).toBe(
-			await musicXml("strings.gp", omit),
+		expect(await musicXmlWithoutVolume("strings.gp3", omit)).toBe(
+			await musicXmlWithoutVolume("strings.gp", omit),
 		);
 	});
 
 	it("reads strings.gp4 as the same score as strings.gp", async () => {
-		expect(await musicXml("strings.gp4", omit)).toBe(
-			await musicXml("strings.gp", omit),
+		expect(await musicXmlWithoutVolume("strings.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("strings.gp", omit),
 		);
 	});
 
 	it("reads dead.gp3 as the same score as dead.gp", async () => {
-		expect(await musicXml("dead.gp3", omit)).toBe(
-			await musicXml("dead.gp", omit),
+		expect(await musicXmlWithoutVolume("dead.gp3", omit)).toBe(
+			await musicXmlWithoutVolume("dead.gp", omit),
 		);
 	});
 
 	it("reads dead.gp4 as the same score as dead.gp", async () => {
-		expect(await musicXml("dead.gp4", omit)).toBe(
-			await musicXml("dead.gp", omit),
+		expect(await musicXmlWithoutVolume("dead.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("dead.gp", omit),
 		);
 	});
 
 	it("reads grace.gp3 as the same score as grace.gp", async () => {
-		expect(await musicXml("grace.gp3", omit)).toBe(
-			await musicXml("grace.gp", omit),
+		expect(await musicXmlWithoutVolume("grace.gp3", omit)).toBe(
+			await musicXmlWithoutVolume("grace.gp", omit),
 		);
 	});
 
 	it("reads grace.gp4 as the same score as grace.gp", async () => {
-		expect(await musicXml("grace.gp4", omit)).toBe(
-			await musicXml("grace.gp", omit),
+		expect(await musicXmlWithoutVolume("grace.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("grace.gp", omit),
 		);
 	});
 
 	it("reads tuplets.gp4 as the same score as tuplets.gp", async () => {
-		expect(await musicXml("tuplets.gp4", omit)).toBe(
-			await musicXml("tuplets.gp", omit),
+		expect(await musicXmlWithoutVolume("tuplets.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("tuplets.gp", omit),
 		);
 	});
 
 	it("reads hammer.gp4 as the same score as hammer.gp", async () => {
-		expect(await musicXml("hammer.gp4", omit)).toBe(
-			await musicXml("hammer.gp", omit),
+		expect(await musicXmlWithoutVolume("hammer.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("hammer.gp", omit),
 		);
 	});
 
 	it("reads slides.gp4 as the same score as slides.gp", async () => {
-		expect(await musicXml("slides.gp4", omit)).toBe(
-			await musicXml("slides.gp", omit),
+		expect(await musicXmlWithoutVolume("slides.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("slides.gp", omit),
 		);
 	});
 
 	it("reads strokes.gp4 as the same score as strokes.gp", async () => {
-		expect(await musicXml("strokes.gp4", omit)).toBe(
-			await musicXml("strokes.gp", omit),
+		expect(await musicXmlWithoutVolume("strokes.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("strokes.gp", omit),
 		);
 	});
 
 	it("reads bends.gp4 as the same score as bends.gp", async () => {
-		expect(await musicXml("bends.gp4", omit)).toBe(
-			await musicXml("bends.gp", omit),
+		expect(await musicXmlWithoutVolume("bends.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("bends.gp", omit),
 		);
 	});
 
 	it("reads tremolo.gp4 as the same score as tremolo.gp", async () => {
-		expect(await musicXml("tremolo.gp4", omit)).toBe(
-			await musicXml("tremolo.gp", omit),
+		expect(await musicXmlWithoutVolume("tremolo.gp4", omit)).toBe(
+			await musicXmlWithoutVolume("tremolo.gp", omit),
 		);
 	});
 
@@ -344,6 +361,19 @@ describe("Guitar Pro 3, 4 and 5 binary import", () => {
 		const xml = await musicXml("vibrato.gp3");
 
 		expect(xml.match(/<wavy-line type="start"/g)).toHaveLength(4);
+	});
+
+	it("reads effects.gp3 bar 16 slight and wide tremolo-bar vibrato", async () => {
+		const doc = await new GuitarProParser().parseFromBytes(
+			await fixture("effects.gp3"),
+			omit,
+		);
+		const notes = doc.score.parts[0]!.measures[15]!.notes;
+
+		expect(notes.map((note) => note.wavyLines.length)).toEqual([2, 2, 2, 2]);
+		expect(
+			notes.map((note) => note.wavyLines[0]!.getAttribute("smufl")),
+		).toEqual([null, null, "wiggleVibratoWide", "wiggleVibratoWide"]);
 	});
 
 	it("reads the one author of score-info.gp3 as the composer", async () => {
@@ -482,6 +512,180 @@ describe("Guitar Pro 3, 4 and 5 binary import", () => {
 			'<Whammy originValue="0" originOffset="0" middleValue="-100" middleOffset1="0" middleOffset2="100" destinationValue="0" destinationOffset="100"/>',
 		);
 	});
+
+	it("emits a percussion clef for GP4 drum tracks and round-trips through GuitarProSerializer", async () => {
+		const bytes = legacyFile({
+			version: "FICHIER GUITAR PRO v4.06",
+			percussion: true,
+			fret: 38,
+			bars: [{}],
+		});
+		const { gpif } = new GuitarProBinaryReader().read(bytes);
+		expect(gpif).toContain("<Clef>Neutral</Clef>");
+
+		const doc = await new GuitarProParser().parseFromBytes(bytes);
+		const xml = new MusicXMLSerializer().serializeToString(doc);
+		expect(xml).toContain("<sign>percussion</sign>");
+
+		const roundTripped = await new GuitarProSerializer().serializeToBytes(doc);
+		expect(roundTripped.length).toBeGreaterThan(0);
+	});
+
+	it.each(["FICHIER GUITAR PRO v3.00", "FICHIER GUITAR PRO v4.06"])(
+		"preserves multi-bar alternate endings across repeat closes in %s",
+		async (version) => {
+			const bytes = legacyFile({
+				version,
+				bars: [
+					{ repeatStart: true },
+					{ ending: 3 },
+					{ repeatClose: 1 },
+					{ ending: 4 },
+					{},
+				],
+			});
+			const { gpif } = new GuitarProBinaryReader().read(bytes);
+			expect(
+				[...gpif.matchAll(/<MasterBar>(.*?)<Bars>/g)].map(([, master]) =>
+					master!.replace(/<Time>.*?<\/Key>/, ""),
+				),
+			).toEqual([
+				'<Repeat start="true" end="false" count="1"/>',
+				"<AlternateEndings>1 2 3</AlternateEndings>",
+				'<Repeat start="false" end="true" count="2"/><AlternateEndings>1 2 3</AlternateEndings>',
+				"<AlternateEndings>4</AlternateEndings>",
+				"",
+			]);
+
+			const xml = new MusicXMLSerializer().serializeToString(
+				await new GuitarProParser().parseFromBytes(bytes),
+			);
+			expect(xml).toContain(
+				'<ending number="1,2,3" type="start">1,2,3</ending>',
+			);
+			expect(xml).toContain(
+				'<ending number="1,2,3" type="stop">1,2,3</ending>',
+			);
+			expect(xml).not.toContain(
+				'<ending number="1,2,3" type="discontinue">1,2,3</ending>',
+			);
+			expect(xml).toContain('<ending number="4" type="start">4</ending>');
+			expect(xml).toContain('<ending number="4" type="discontinue">4</ending>');
+		},
+	);
+
+	it("stays synchronized on padded, long, and zero-size binary strings", () => {
+		const encoded = (value: string) => [...new TextEncoder().encode(value)];
+		const int32 = (value: number) => [
+			value & 0xff,
+			(value >> 8) & 0xff,
+			(value >> 16) & 0xff,
+			(value >> 24) & 0xff,
+		];
+
+		const padded = new GuitarProBinaryCursor(
+			new Uint8Array([...int32(10), 4, ...encoded("Test"), 0, 0, 0, 0, 0, 99]),
+		);
+		expect(padded.unusedIntString()).toBe("Test");
+		expect(padded.byte()).toBe(99);
+
+		const longText = "a".repeat(300);
+		const longCursor = new GuitarProBinaryCursor(
+			new Uint8Array([...int32(301), 255, ...encoded(longText), 77]),
+		);
+		expect(longCursor.unusedIntString()).toBe(longText);
+		expect(longCursor.byte()).toBe(77);
+
+		const zeroIntByte = new GuitarProBinaryCursor(
+			new Uint8Array([...int32(0), 0, 55]),
+		);
+		expect(zeroIntByte.intByteString()).toBe("");
+		expect(zeroIntByte.byte()).toBe(55);
+
+		const zeroUnused = new GuitarProBinaryCursor(
+			new Uint8Array([...int32(0), 4, ...encoded("Test"), 44]),
+		);
+		expect(zeroUnused.unusedIntString()).toBe("Test");
+		expect(zeroUnused.byte()).toBe(44);
+	});
+
+	it("imports a GP4 file with a padded score title without desynchronizing", () => {
+		const { gpif } = new GuitarProBinaryReader().read(
+			legacyFile({
+				version: "FICHIER GUITAR PRO v4.06",
+				title: { text: "Padded", paddedSize: 16 },
+				bars: [{}],
+			}),
+		);
+
+		expect(gpif).toContain("<Title>Padded</Title>");
+		expect(gpif).toContain("<Fret>5</Fret>");
+	});
+
+	it("imports GP3-5 channel volume and balance into MusicXML midi-instrument", async () => {
+		const parsedGp5 = await new GuitarProParser().parseFromBytes(
+			await fixture("notes.gp5"),
+		);
+		expect(parsedGp5.score.parts[0]!.midiInstruments[0]).toMatchObject({
+			volume: 81.25,
+			pan: 0,
+		});
+
+		const parsedGp4 = await new GuitarProParser().parseFromBytes(
+			legacyFile({
+				version: "FICHIER GUITAR PRO v4.06",
+				volume: 10,
+				balance: 4,
+				bars: [{}],
+			}),
+		);
+		expect(parsedGp4.score.parts[0]!.midiInstruments[0]).toMatchObject({
+			volume: 62.5,
+			pan: -45,
+		});
+	});
+
+	it("decodes GP3-GP5 strings with GuitarProOptions.encoding and keeps UTF-8/windows-1252 fallback by default", async () => {
+		const cp1251File = legacyFile({
+			version: "FICHIER GUITAR PRO v4.06",
+			titleBytes: [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2],
+			trackNameBytes: [0xd0, 0xb8],
+			bars: [{}],
+		});
+		const shiftJisFile = legacyFile({
+			version: "FICHIER GUITAR PRO v4.06",
+			titleBytes: [0x83, 0x4d, 0x83, 0x5e, 0x81, 0x5b],
+			bars: [{}],
+		});
+		const defaultFallbackFile = legacyFile({
+			version: "FICHIER GUITAR PRO v4.06",
+			titleBytes: [0x43, 0x61, 0x66, 0xe9],
+			bars: [{}],
+		});
+
+		const cp1251Doc = await new GuitarProParser().parseFromBytes(cp1251File, {
+			encoding: "windows-1251",
+		});
+		expect(cp1251Doc.score.title).toBe("Привет");
+		expect(cp1251Doc.score.parts[0]!.label).toBe("Рё");
+
+		const shiftJisDoc = await new GuitarProParser().parseFromBytes(
+			shiftJisFile,
+			{ encoding: "shift_jis" },
+		);
+		expect(shiftJisDoc.score.title).toBe("ギター");
+
+		const fallbackDoc = await new GuitarProParser().parseFromBytes(
+			defaultFallbackFile,
+		);
+		expect(fallbackDoc.score.title).toBe("Café");
+
+		await expect(
+			new GuitarProParser().parseFromBytes(cp1251File, {
+				encoding: "not-a-valid-encoding",
+			}),
+		).rejects.toThrow(RangeError);
+	});
 });
 
 interface LegacyBar {
@@ -493,6 +697,13 @@ interface LegacyBar {
 interface LegacyFileOptions {
 	version: string;
 	tripletFeel?: boolean;
+	percussion?: boolean;
+	fret?: number;
+	volume?: number;
+	balance?: number;
+	title?: { text: string; paddedSize: number };
+	titleBytes?: number[];
+	trackNameBytes?: number[];
 	bars: LegacyBar[];
 }
 
@@ -506,15 +717,30 @@ function legacyFile(opts: LegacyFileOptions): Uint8Array {
 		}
 	};
 	const text = (value: string) => [...new TextEncoder().encode(value)];
+	const fixedBytes = (raw: number[], width: number) => {
+		byte(raw.length);
+		bytes.push(...raw, ...new Array(Math.max(0, width - raw.length)).fill(0));
+	};
 	const fixed = (value: string, width: number) => {
-		byte(value.length);
-		bytes.push(...text(value.padEnd(width, "\0")));
+		fixedBytes(text(value), width);
 	};
 	const gp4 = !opts.version.endsWith("3.00");
 	fixed(opts.version, 30);
 	for (let field = 0; field < 8; field++) {
-		int32(1);
-		byte(0);
+		if (field === 0 && opts.titleBytes) {
+			int32(opts.titleBytes.length + 1);
+			byte(opts.titleBytes.length);
+			bytes.push(...opts.titleBytes);
+		} else if (field === 0 && opts.title) {
+			const raw = text(opts.title.text);
+			int32(opts.title.paddedSize + 1);
+			byte(raw.length);
+			bytes.push(...raw);
+			bytes.push(...new Array(opts.title.paddedSize - raw.length).fill(0));
+		} else {
+			int32(1);
+			byte(0);
+		}
 	}
 	int32(0);
 	byte(opts.tripletFeel ? 1 : 0);
@@ -532,7 +758,9 @@ function legacyFile(opts: LegacyFileOptions): Uint8Array {
 	}
 	for (let slot = 0; slot < 64; slot++) {
 		int32(25);
-		bytes.push(...new Array(8).fill(0));
+		byte(opts.volume ?? 12);
+		byte(opts.balance ?? 8);
+		bytes.push(...new Array(6).fill(0));
 	}
 	int32(opts.bars.length);
 	int32(1);
@@ -554,15 +782,22 @@ function legacyFile(opts: LegacyFileOptions): Uint8Array {
 			byte(bar.ending);
 		}
 	}
-	byte(0);
-	fixed("Guitar", 40);
+	byte(opts.percussion ? 0x01 : 0);
+	if (opts.trackNameBytes) {
+		fixedBytes(opts.trackNameBytes, 40);
+	} else {
+		fixed(opts.percussion ? "Drums" : "Guitar", 40);
+	}
 	int32(6);
-	for (const pitch of [64, 59, 55, 50, 45, 40, 0]) {
+	const tuning = opts.percussion
+		? [0, 0, 0, 0, 0, 0, 0]
+		: [64, 59, 55, 50, 45, 40, 0];
+	for (const pitch of tuning) {
 		int32(pitch);
 	}
 	int32(1);
-	int32(1);
-	int32(2);
+	int32(opts.percussion ? 10 : 1);
+	int32(opts.percussion ? 10 : 2);
 	int32(24);
 	int32(0);
 	int32(0);
@@ -573,7 +808,7 @@ function legacyFile(opts: LegacyFileOptions): Uint8Array {
 		byte(0x40);
 		byte(0x20);
 		byte(1);
-		byte(5);
+		byte(opts.fret ?? 5);
 	}
 	return new Uint8Array(bytes);
 }

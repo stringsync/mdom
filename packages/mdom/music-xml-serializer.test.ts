@@ -32,4 +32,18 @@ describe("MusicXMLSerializer", () => {
 		expect(rootIndex).toBeGreaterThan(-1);
 		expect(doctypeIndex).toBeLessThan(rootIndex);
 	});
+
+	it("rewrites a non-UTF-8 declaration encoding to UTF-8", () => {
+		const doc = new MDocument(
+			new Score(),
+			{ version: "1.0", encoding: "UTF-16", standalone: "no" },
+			null,
+		);
+
+		const xml = serializer.serializeToString(doc);
+
+		expect(xml).toContain(
+			'<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
+		);
+	});
 });

@@ -137,7 +137,7 @@ describe("MArchive", () => {
 			"big.png": new Uint8Array(50_000),
 		});
 
-		expect(
+		await expect(
 			new MDOMParser().parseFromBlob(blob, { maxUncompressedBytes: 10_000 }),
 		).rejects.toThrow("while reading big.png");
 	});

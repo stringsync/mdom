@@ -45,7 +45,10 @@ export class Metronome extends MElement {
 				continue;
 			}
 			if (child.tag === "beat-unit") {
-				units.push({ type: (child.text ?? "quarter") as NoteType, dots: 0 });
+				units.push({
+					type: (child.text?.trim() || "quarter") as NoteType,
+					dots: 0,
+				});
 			} else if (child.tag === "beat-unit-dot") {
 				const last = units[units.length - 1];
 				if (last) {
@@ -72,7 +75,11 @@ export class Metronome extends MElement {
 				continue;
 			}
 			if (child.tag === "beat-unit") {
-				groups.push({ type: child.text as NoteType, dots: 0, tied: [] });
+				groups.push({
+					type: child.text?.trim() as NoteType,
+					dots: 0,
+					tied: [],
+				});
 			}
 			const last = groups.at(-1);
 			if (!last) {
@@ -83,7 +90,7 @@ export class Metronome extends MElement {
 			}
 			if (child.tag === "beat-unit-tied") {
 				last.tied.push({
-					type: child.child("beat-unit")?.text as NoteType,
+					type: child.child("beat-unit")?.text?.trim() as NoteType,
 					dots: child.childrenNamed("beat-unit-dot").length,
 				});
 			}
@@ -93,7 +100,7 @@ export class Metronome extends MElement {
 
 	get relationOperator(): string | null {
 		return (
-			this.child("metronome-relation")?.text ??
+			this.child("metronome-relation")?.text?.trim() ??
 			(this.child("metronome-relation") ? "" : null)
 		);
 	}

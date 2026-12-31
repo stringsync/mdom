@@ -93,7 +93,10 @@ export class MDOMParser {
 		archive: MArchive | null,
 		maxDepth: number,
 	): MDocument {
-		const tree = xml2js(xml, { compact: false }) as unknown as XmlNode;
+		const tree = xml2js(xml, {
+			compact: false,
+			captureSpacesBetweenElements: true,
+		}) as unknown as XmlNode;
 		const top = tree.elements ?? [];
 		const root = top.find((xmlNode) => xmlNode.type === "element");
 		if (!root) {
@@ -132,6 +135,15 @@ function findRootfilePath(
 	return undefined;
 }
 
+const XML_WHITESPACE_ONLY = /^[ \t\r\n]*$/;
+
+function keepTextNode(tag: string, text: string): boolean {
+	if (!XML_WHITESPACE_ONLY.test(text)) {
+		return true;
+	}
+	return tag === "elision" && text.length > 0 && !/[\r\n]/.test(text);
+}
+
 /** Build a typed (or plain) element tree from an xml-js node, recursively. */
 function build(node: XmlNode, depth: number, maxDepth: number): MElement {
 	assertXmlDepth(depth, maxDepth);
@@ -161,13 +173,13 @@ function build(node: XmlNode, depth: number, maxDepth: number): MElement {
 		} else if (
 			child.type === "text" &&
 			typeof child.text === "string" &&
-			child.text.trim() !== ""
+			keepTextNode(el.tag, child.text)
 		) {
 			children.push(new MText(child.text));
 		} else if (child.type === "cdata" && typeof child.cdata === "string") {
 			children.push(new MCData(child.cdata));
 		}
-		// Whitespace-only text and comments are dropped so serialization stays
+		// Indentation whitespace and comments are dropped so serialization stays
 		// idempotent; add an MComment node if a real document needs them preserved.
 	}
 	initializeParsedElement(el, node.attributes, children);

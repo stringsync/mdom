@@ -17,12 +17,12 @@ export class Time extends MElement {
 
 	/** Numerator of the first beats/beat-type pair. */
 	get beats(): string | null {
-		return this.child("beats")?.text ?? null;
+		return this.child("beats")?.text?.trim() ?? null;
 	}
 
 	/** Denominator of the first beats/beat-type pair. */
 	get beatType(): string | null {
-		return this.child("beat-type")?.text ?? null;
+		return this.child("beat-type")?.text?.trim() ?? null;
 	}
 
 	/** Every beats/beat-type pair in order (composite meters have more than one). */
@@ -30,8 +30,8 @@ export class Time extends MElement {
 		const beats = this.childrenNamed("beats");
 		const beatTypes = this.childrenNamed("beat-type");
 		return beats.map((numerator, index) => ({
-			beats: numerator.text ?? "",
-			beatType: beatTypes[index]?.text ?? "",
+			beats: numerator.text?.trim() ?? "",
+			beatType: beatTypes[index]?.text?.trim() ?? "",
 		}));
 	}
 
@@ -61,10 +61,10 @@ export class Time extends MElement {
 		}
 		return {
 			components: node.childrenNamed("beats").map((beat, index) => ({
-				beats: beat.text ?? "",
-				beatType: node.childrenNamed("beat-type")[index]?.text ?? "",
+				beats: beat.text?.trim() ?? "",
+				beatType: node.childrenNamed("beat-type")[index]?.text?.trim() ?? "",
 			})),
-			relation: (node.child("time-relation")?.text ??
+			relation: (node.child("time-relation")?.text?.trim() ??
 				null) as TimeRelation | null,
 			symbol: node.getAttribute("symbol"),
 			separator: node.getAttribute("separator") as TimeSeparator | null,

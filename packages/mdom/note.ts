@@ -25,7 +25,7 @@ import {
 	type Ottava,
 } from "./octave-shift";
 import { Ornament } from "./ornament";
-import { Part } from "./part";
+import { Part, resolveReadStaff } from "./part";
 import { Pitch, transposePitch } from "./pitch";
 import {
 	colorOf,
@@ -119,7 +119,7 @@ export class Note extends MElement {
 
 	/** The notated `<type>` (whole/half/quarter/...), or null. */
 	get type(): string | null {
-		return this.child("type")?.text ?? null;
+		return this.child("type")?.text?.trim() ?? null;
 	}
 
 	/** Augmentation `<dot>` count (0 when none); the read side of {@link setDuration}'s `dots`. */
@@ -129,7 +129,7 @@ export class Note extends MElement {
 
 	/** The staff this note is on; '1' when omitted (single-staff parts). */
 	get staff(): string {
-		return this.child("staff")?.text ?? "1";
+		return this.child("staff")?.text?.trim() ?? "1";
 	}
 
 	/**
@@ -164,9 +164,12 @@ export class Note extends MElement {
 	 * per-fragment threading. The same backward walk answers key/time/divisions.
 	 */
 	get clef(): Clef | null {
-		const staff = this.staff;
-		return this.attributeBack(`clef:${staff}`, (attrs) =>
-			attrs.childrenOfType(Clef).find((clef) => clef.staff === staff),
+		const target = resolveReadStaff(this.closest(Part), this.staff);
+		if (target === null) {
+			return null;
+		}
+		return this.attributeBack(`clef:${target}`, (attrs) =>
+			attrs.childrenOfType(Clef).find((clef) => clef.staff === target),
 		);
 	}
 
@@ -247,11 +250,14 @@ export class Note extends MElement {
 	 * musical default) when never declared.
 	 */
 	get staveLines(): number {
-		const staff = this.staff;
-		const lines = this.attributeBack(`staff-lines:${staff}`, (attrs) =>
+		const target = resolveReadStaff(this.closest(Part), this.staff);
+		if (target === null) {
+			return 5;
+		}
+		const lines = this.attributeBack(`staff-lines:${target}`, (attrs) =>
 			attrs
 				.childrenNamed("staff-details")
-				.filter((details) => appliesToStaff(details, staff))
+				.filter((details) => appliesToStaff(details, target))
 				.map((details) => details.child("staff-lines"))
 				.find((node) => node != null),
 		);
@@ -375,7 +381,7 @@ export class Note extends MElement {
 	 * into '1' both invents a voice and collapses the orphaned run into one chord.
 	 */
 	get voice(): string {
-		const own = this.child("voice")?.text;
+		const own = this.child("voice")?.text?.trim();
 		if (own != null) {
 			return own;
 		}
@@ -595,7 +601,7 @@ export class Note extends MElement {
 		}
 		const filled = notehead.getAttribute("filled");
 		return {
-			value: (notehead.text ?? "normal") as NoteheadValue,
+			value: (notehead.text?.trim() || "normal") as NoteheadValue,
 			parentheses: notehead.getAttribute("parentheses") === "yes",
 			filled: filled == null ? null : filled === "yes",
 			color: colorOf(notehead),
@@ -949,7 +955,7 @@ export class Note extends MElement {
 
 	/** `<stem>` direction (splits two voices on one stave; `none`/`double` are real values too); null when absent. */
 	get stem(): "up" | "down" | "double" | "none" | null {
-		const direction = this.child("stem")?.text;
+		const direction = this.child("stem")?.text?.trim();
 		return direction === "up" ||
 			direction === "down" ||
 			direction === "double" ||
@@ -2524,7 +2530,7 @@ export function adjacentNote(element: MElement, step: 1 | -1): Note | null {
 function displayPosition(
 	element: MElement | null,
 ): { step: string; octave: number } | null {
-	const step = element?.child("display-step")?.text;
+	const step = element?.child("display-step")?.text?.trim();
 	const octave = element?.child("display-octave")?.text;
 	if (step == null || octave == null) {
 		return null;

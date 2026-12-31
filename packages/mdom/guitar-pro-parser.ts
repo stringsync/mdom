@@ -62,14 +62,14 @@ export class GuitarProParser {
 			throw new Error("Guitar Pro 6 container has no score.gpif");
 		}
 		const root = new MDOMParser().parseFromString(gpif).root;
-		const tablature =
-			opts.tablatureOverride ??
-			(configuration
-				? new GuitarProConfiguration().readTablature(configuration)
-				: []);
-		return new GuitarProDocumentReader(new GuitarProXml(root), opts).read(
-			tablature,
-		);
+		const parsed = configuration
+			? new GuitarProConfiguration().read(configuration)
+			: null;
+		return new GuitarProDocumentReader(new GuitarProXml(root), opts).read({
+			tablature: opts.tablatureOverride ?? parsed?.tablature ?? [],
+			multiTrackMultiBarRest: parsed?.multiTrackMultiBarRest ?? false,
+			perTrackMultiBarRest: parsed?.perTrackMultiBarRest ?? [],
+		});
 	}
 }
 

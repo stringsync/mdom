@@ -277,3 +277,4 @@ export { Voice } from "./voice";
 export { WavyLine } from "./wavy-line";
 export { Wedge } from "./wedge";
 export { Words } from "./words";
+export { type DecodeXmlBytesOptions, decodeXmlBytes } from "./xml-syntax";

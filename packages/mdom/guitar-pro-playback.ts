@@ -13,14 +13,61 @@ export interface GuitarProTransposition {
 	shift: number;
 }
 
+/** Per-track mixer volume (MusicXML 0-100 percent) and pan (MusicXML -180 to 180 degrees). */
+export interface GuitarProMix {
+	volume: number | null;
+	pan: number | null;
+}
+
 /** Writes native instrument definitions and built-in RSE sounds directly to GPIF. */
 export class GuitarProPlayback {
+	/** Reads track mixer volume and pan from a GPIF track's `<RSE><ChannelStrip><Parameters>`. */
+	static readChannelStrip(track: MElement): GuitarProMix {
+		const text = track
+			.child("RSE")
+			?.child("ChannelStrip")
+			?.child("Parameters")?.text;
+		if (!text) {
+			return { volume: null, pan: null };
+		}
+		const values = text.trim().split(/\s+/).map(Number);
+		const rawPan = values[CHANNEL_STRIP_PAN_INDEX];
+		const rawVolume = values[CHANNEL_STRIP_VOLUME_INDEX];
+		return {
+			volume:
+				rawVolume !== undefined && Number.isFinite(rawVolume)
+					? roundMix(clamp(rawVolume, 0, 1) * 100)
+					: null,
+			pan:
+				rawPan !== undefined && Number.isFinite(rawPan)
+					? roundMix((clamp(rawPan, 0, 1) - 0.5) * 180)
+					: null,
+		};
+	}
+
+	/** Formats the 16-value `<ChannelStrip><Parameters>` string for `mix`. */
+	static channelStripParameters(mix: GuitarProMix): string {
+		const params: number[] = [...CHANNEL_STRIP_DEFAULTS];
+		if (mix.pan !== null && Number.isFinite(mix.pan)) {
+			params[CHANNEL_STRIP_PAN_INDEX] = roundMix(
+				(clamp(mix.pan, -90, 90) + 90) / 180,
+			);
+		}
+		if (mix.volume !== null && Number.isFinite(mix.volume)) {
+			params[CHANNEL_STRIP_VOLUME_INDEX] = roundMix(
+				clamp(mix.volume, 0, 100) / 100,
+			);
+		}
+		return params.join(" ");
+	}
+
 	write(
 		track: MElement,
 		program: number,
 		channel: number,
 		transposition: GuitarProTransposition,
 		percussion = false,
+		mix: GuitarProMix = { volume: null, pan: null },
 	): void {
 		const [name, type, icon] = percussion
 			? (["Drums", "drumKit", 18] as const)
@@ -61,11 +108,7 @@ export class GuitarProPlayback {
 		const strip = X.add(X.add(track, "RSE"), "ChannelStrip", undefined, {
 			version: "E56",
 		});
-		X.add(
-			strip,
-			"Parameters",
-			"0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 1 0.5 0.5 0.75 0.5 0.5 0.5",
-		);
+		X.add(strip, "Parameters", GuitarProPlayback.channelStripParameters(mix));
 		X.add(track, "ForcedSound", -1);
 		const connection = X.add(track, "MidiConnection");
 		X.add(connection, "Port", 0);
@@ -107,6 +150,21 @@ export class GuitarProPlayback {
 			X.add(automation, tag, value);
 		}
 	}
+}
+
+const CHANNEL_STRIP_DEFAULTS = [
+	0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.75, 0.5, 0.5, 0.5,
+] as const;
+const CHANNEL_STRIP_PAN_INDEX = 11;
+const CHANNEL_STRIP_VOLUME_INDEX = 12;
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
+}
+
+function roundMix(value: number): number {
+	const rounded = Math.round(value * 10000) / 10000;
+	return rounded === 0 ? 0 : rounded;
 }
 
 // General MIDI program -> native instrument name, type and icon. Adapted from

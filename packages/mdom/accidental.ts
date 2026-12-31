@@ -16,7 +16,7 @@ export class Accidental extends MElement {
 
 	/** The glyph name (sharp/flat/natural/...): required text on an `<accidental>`. */
 	get value(): string {
-		return required(this.text, "value of <accidental>");
+		return required(this.text?.trim(), "value of <accidental>");
 	}
 
 	/** Whether this is a cautionary (reminder) accidental, `cautionary="yes"`. */

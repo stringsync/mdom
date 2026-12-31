@@ -35,7 +35,7 @@ export class StaffTuning extends MElement {
 	/** `<tuning-step>`: the open string's step name. */
 	get step(): string {
 		return required(
-			this.child("tuning-step")?.text,
+			this.child("tuning-step")?.text?.trim(),
 			"<tuning-step> in <staff-tuning>",
 		);
 	}

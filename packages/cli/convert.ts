@@ -6,6 +6,7 @@ import {
 	AlphaTexParser,
 	type ChordProOptions,
 	ChordProParser,
+	decodeXmlBytes,
 	type GuitarProOptions,
 	GuitarProParser,
 	GuitarProSerializer,
@@ -119,7 +120,7 @@ async function parse(
 	switch (format) {
 		case "musicxml":
 			return new MDOMParser().parseFromString(
-				new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+				decodeXmlBytes(bytes, { fatal: true }),
 			);
 		case "mxl":
 			return new MDOMParser().parseFromBlob(new Blob([bytes]));

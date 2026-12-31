@@ -40,7 +40,7 @@ describe("NodeScoreFiles", () => {
 		const path = join(directory, "score.gp");
 		await writeFile(path, new Uint8Array([1, 2, 3]));
 
-		expect(
+		await expect(
 			files.write(path, new Uint8Array([4]), { overwrite: false }),
 		).rejects.toThrow("Use --force");
 		expect(new Uint8Array(await readFile(path))).toEqual(
@@ -57,13 +57,15 @@ describe("NodeScoreFiles", () => {
 	});
 
 	it("propagates a missing input error", async () => {
-		expect(files.read(join(directory, "missing.gp"))).rejects.toMatchObject({
+		await expect(
+			files.read(join(directory, "missing.gp")),
+		).rejects.toMatchObject({
 			code: "ENOENT",
 		});
 	});
 
 	it("propagates an unwritable output error", async () => {
-		expect(
+		await expect(
 			files.write(join(directory, "missing", "score.gp"), new Uint8Array([4]), {
 				overwrite: false,
 			}),

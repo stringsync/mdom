@@ -30,7 +30,11 @@ export class MusicXMLSerializer {
 		const maxDepth = opts.maxDepth ?? DEFAULT_MAX_XML_DEPTH;
 		const lines: string[] = [];
 		if (doc.declaration) {
-			lines.push(`<?xml${this.attributes(doc.declaration)}?>`);
+			const declaration =
+				"encoding" in doc.declaration
+					? { ...doc.declaration, encoding: "UTF-8" }
+					: doc.declaration;
+			lines.push(`<?xml${this.attributes(declaration)}?>`);
 		}
 		if (doc.doctype) {
 			lines.push(`<!DOCTYPE ${doc.doctype}>`);

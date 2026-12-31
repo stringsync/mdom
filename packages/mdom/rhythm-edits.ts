@@ -18,11 +18,11 @@ import {
 } from "./note";
 import { divisionsBackFrom } from "./signature";
 import {
+	cleanupSpansForChordMemberRemoval,
 	cleanupSpansForRemoval,
 	cleanupSpansForResize,
 	cleanupSpansForTrimStart,
 	pruneEmptyNotations,
-	unlinkAllTies,
 } from "./span-cleanup";
 import type { TimeModificationSpec } from "./time-modification";
 import { onsetOf, onsetsIn, rebuildMovers } from "./timeline";
@@ -172,6 +172,10 @@ export function replaceRest(
 		at += restDur;
 	}
 
+	cleanupSpansForRemoval(
+		voice,
+		consumed.flatMap((entry) => entry.chord.notes),
+	);
 	const anchor = insertReferenceFor(voice.measure, consumed[0]!.chord.lead);
 	for (const chunk of replacements) {
 		savedOnsets.set(chunk.notes[0]!, chunk.onset);
@@ -366,7 +370,7 @@ export function removeRhythmEntry(
 		if (index < 0) {
 			throw new Error("removeEntry target must belong to the chord");
 		}
-		unlinkAllTies(target);
+		cleanupSpansForChordMemberRemoval(target);
 		if (index === 0) {
 			const nextLead = members[1]!;
 			nextLead.child("chord")?.remove();
@@ -526,6 +530,7 @@ export function overwriteAt(
 		const entryTimeMod =
 			straddlingBoth.chord.lead.timeModification ?? undefined;
 		if (straddlingBoth.chord.lead.isRest) {
+			cleanupSpansForRemoval(voice, straddlingBoth.chord.notes);
 			const anchor = insertReferenceFor(
 				voice.measure,
 				straddlingBoth.chord.lead,
@@ -626,6 +631,7 @@ export function overwriteAt(
 		const entryTimeMod =
 			straddlingStart.chord.lead.timeModification ?? undefined;
 		if (straddlingStart.chord.lead.isRest) {
+			cleanupSpansForRemoval(voice, straddlingStart.chord.notes);
 			const anchor = insertReferenceFor(
 				voice.measure,
 				straddlingStart.chord.lead,
@@ -673,6 +679,7 @@ export function overwriteAt(
 	if (straddlingEnd) {
 		const entryTimeMod = straddlingEnd.chord.lead.timeModification ?? undefined;
 		if (straddlingEnd.chord.lead.isRest) {
+			cleanupSpansForRemoval(voice, straddlingEnd.chord.notes);
 			const anchor = insertReferenceFor(
 				voice.measure,
 				straddlingEnd.chord.lead,

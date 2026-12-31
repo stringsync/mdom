@@ -242,7 +242,8 @@ export class Sound extends MElement {
 			return null;
 		}
 		const unit =
-			SWING_UNITS[swing.child("swing-type")?.text ?? "eighth"] ?? 0.5;
+			SWING_UNITS.get(swing.child("swing-type")?.text?.trim() ?? "eighth") ??
+			0.5;
 		if (swing.child("straight")) {
 			return { first: 1, second: 1, unit };
 		}
@@ -384,9 +385,9 @@ function buildSwing(spec: NonNullable<SoundSpec["swing"]>): MElement {
 		}
 	}
 	const unit = spec.unit ?? 0.5;
-	const type = Object.keys(SWING_UNITS).find(
-		(name) => SWING_UNITS[name] === unit,
-	);
+	const type = [...SWING_UNITS.entries()].find(
+		([, value]) => value === unit,
+	)?.[0];
 	if (type == null) {
 		throw new Error(
 			`mdom: swing unit must be 0.5, 0.25 or 0.125 beats, got ${unit}`,
@@ -416,11 +417,11 @@ const rotationRange = decimals(-180, 180);
 const pedalRange = decimals(0, 100);
 
 /** Quarter-note beats per swing unit; MusicXML's default swing type is the eighth. */
-const SWING_UNITS: Record<string, number> = {
-	eighth: 0.5,
-	"16th": 0.25,
-	"32nd": 0.125,
-};
+const SWING_UNITS: ReadonlyMap<string, number> = new Map([
+	["eighth", 0.5],
+	["16th", 0.25],
+	["32nd", 0.125],
+]);
 
 /**
  * The repeat-structure playback a `<sound>` carries: the landmarks a jump lands

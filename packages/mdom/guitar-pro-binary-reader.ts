@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // Guitar Pro 3-5 record layout adapted from alphaTab's Gp3To5Importer. See THIRD_PARTY.md.
 // Copyright © 2025 Daniel Kuschny and Contributors.
+import { TRILL_PERIODS } from "./guitar-pro-beat-effect-tables";
 import { GuitarProBinaryCursor } from "./guitar-pro-binary-cursor";
 import type { GuitarProOptions } from "./guitar-pro-options";
+import { isOctaveTransposedLegacyProgram } from "./guitar-pro-transposition";
 import { GuitarProValues } from "./guitar-pro-values";
 
 /** The GPIF XML and per-track tablature flags that a Guitar Pro 3-5 file is equivalent to. */
@@ -14,6 +16,7 @@ export interface GuitarProBinaryScore {
 /** Reads a Guitar Pro 3, 4 or 5 file into the GPIF tables that `GuitarProDocumentReader` consumes. */
 export class GuitarProBinaryReader {
 	private readonly values: GuitarProValues;
+	private readonly encoding: string | undefined;
 	private cursor!: GuitarProBinaryCursor;
 	private version = 0;
 	private readonly rhythms = new Map<string, number>();
@@ -29,6 +32,7 @@ export class GuitarProBinaryReader {
 
 	constructor(opts: GuitarProOptions = {}) {
 		this.values = new GuitarProValues(opts);
+		this.encoding = opts.encoding;
 	}
 
 	/** Whether the bytes start with a Guitar Pro 3-5 version header. */
@@ -43,7 +47,7 @@ export class GuitarProBinaryReader {
 	}
 
 	read(bytes: Uint8Array): GuitarProBinaryScore {
-		this.cursor = new GuitarProBinaryCursor(bytes);
+		this.cursor = new GuitarProBinaryCursor(bytes, this.encoding);
 		this.readVersion();
 		const info = this.readScoreInformation();
 		const tripletFeel =
@@ -176,8 +180,11 @@ export class GuitarProBinaryReader {
 	private readPlayback(): PlaybackInfo[] {
 		const infos: PlaybackInfo[] = [];
 		for (let slot = 0; slot < 64; slot++) {
-			infos.push({ program: this.cursor.int32() });
-			this.cursor.skip(8);
+			const program = this.cursor.int32();
+			const volume = this.cursor.byte();
+			const balance = this.cursor.byte();
+			this.cursor.skip(6);
+			infos.push({ program, volume, balance });
 		}
 		return infos;
 	}
@@ -200,6 +207,7 @@ export class GuitarProBinaryReader {
 		tripletFeel: string | null,
 	): MasterBar[] {
 		const masters: MasterBar[] = [];
+		const rawEndings: number[] = [];
 		let previous: MasterBar = {
 			numerator: 4,
 			denominator: 4,
@@ -235,9 +243,9 @@ export class GuitarProBinaryReader {
 				const count = this.cursor.byte() + (this.version >= 500 ? 0 : 1);
 				master.repeatCount = Math.max(2, count);
 			}
-			if (flags & 0x10 && this.version < 500) {
-				master.endings = this.legacyEnding(masters, this.cursor.byte());
-			}
+			rawEndings.push(
+				flags & 0x10 && this.version < 500 ? this.cursor.byte() : 0,
+			);
 			if (flags & 0x20) {
 				this.cursor.intByteString();
 				this.cursor.skip(4);
@@ -266,16 +274,62 @@ export class GuitarProBinaryReader {
 			masters.push(master);
 			previous = master;
 		}
+		if (this.version < 500) {
+			this.resolveLegacyEndings(masters, rawEndings);
+		}
 		return masters;
+	}
+
+	/**
+	 * Guitar Pro 3 and 4 mark only the first bar of an alternate ending with its last pass;
+	 * continuation bars carry that ending until a repeat close, next ending, or repeat start.
+	 */
+	private resolveLegacyEndings(
+		masters: MasterBar[],
+		rawEndings: number[],
+	): void {
+		for (let index = 0; index < masters.length; index++) {
+			const last = rawEndings[index]!;
+			if (!last) {
+				continue;
+			}
+			const endings = this.legacyEnding(masters, index, last);
+			masters[index]!.endings = endings;
+			if (masters[index]!.repeatCount) {
+				continue;
+			}
+			let end = -1;
+			for (let next = index + 1; next < masters.length; next++) {
+				const bar = masters[next]!;
+				if (bar.repeatStart) {
+					break;
+				}
+				if (rawEndings[next]!) {
+					end = next - 1;
+					break;
+				}
+				if (bar.repeatCount) {
+					end = next;
+					break;
+				}
+			}
+			for (let fill = index + 1; fill <= end; fill++) {
+				masters[fill]!.endings = [...endings];
+			}
+		}
 	}
 
 	/**
 	 * Guitar Pro 3 and 4 store an alternate ending as its last pass: the ending plays
 	 * every pass up to it that no earlier ending of the same repeat already plays.
 	 */
-	private legacyEnding(masters: MasterBar[], last: number): number[] {
+	private legacyEnding(
+		masters: MasterBar[],
+		barIndex: number,
+		last: number,
+	): number[] {
 		const taken = new Set<number>();
-		for (let index = masters.length - 1; index >= 0; index--) {
+		for (let index = barIndex - 1; index >= 0; index--) {
 			const earlier = masters[index]!;
 			// A repeat close outside an ending ends an earlier repeat.
 			if (
@@ -344,6 +398,8 @@ export class GuitarProBinaryReader {
 			program: validChannel ? playback[channelIndex]!.program : 0,
 			// The 64 channels are four MIDI ports of 16.
 			channel: validChannel ? channelIndex % 16 : 0,
+			volume: validChannel ? playback[channelIndex]!.volume : 12,
+			balance: validChannel ? playback[channelIndex]!.balance : 8,
 			bassClef:
 				clefMode === 12 ||
 				(tuning.length > 0 && tuning[tuning.length - 1]! < BASS_CLEF_TUNING),
@@ -394,8 +450,9 @@ export class GuitarProBinaryReader {
 				`<Voice id="${this.voiceXml.length}"><Beats>${beatIds.join(" ")}</Beats></Voice>`,
 			);
 		}
+		const clef = track.percussion ? "Neutral" : track.bassClef ? "F4" : "G2";
 		this.barXml.push(
-			`<Bar id="${this.barXml.length}"><Clef>${track.bassClef ? "F4" : "G2"}</Clef><Voices>${voiceIds.join(" ")}</Voices></Bar>`,
+			`<Bar id="${this.barXml.length}"><Clef>${clef}</Clef><Voices>${voiceIds.join(" ")}</Voices></Bar>`,
 		);
 	}
 
@@ -609,8 +666,8 @@ export class GuitarProBinaryReader {
 			effects.noteTags += "<Vibrato>Slight</Vibrato>";
 		}
 		if (flags & 0x02) {
-			effects.properties +=
-				'<Property name="VibratoWTremBar"><Strength>Slight</Strength></Property>';
+			const strength = this.version < 400 ? "Wide" : "Slight";
+			effects.properties += `<Property name="VibratoWTremBar"><Strength>${strength}</Strength></Property>`;
 		}
 		if (flags & 0x20) {
 			const type = this.cursor.signedByte();
@@ -765,6 +822,7 @@ export class GuitarProBinaryReader {
 			tremolo: null,
 			tags: "",
 			properties: "",
+			xProperties: "",
 		};
 		if (flags & 0x08) {
 			effects = this.readNoteEffects(track, graceBeats, stringIndex);
@@ -792,7 +850,11 @@ export class GuitarProBinaryReader {
 		this.noteXml.push(
 			`<Note id="${id}">${noteType === 2 ? '<Tie origin="false" destination="true"/>' : ""}${
 				accent ? `<Accent>${accent}</Accent>` : ""
-			}${effects.tags}<Properties><Property name="String"><String>${string}</String></Property><Property name="Fret"><Fret>${fret}</Fret></Property>${effects.properties}</Properties></Note>`,
+			}${effects.tags}<Properties><Property name="String"><String>${string}</String></Property><Property name="Fret"><Fret>${fret}</Fret></Property>${effects.properties}</Properties>${
+				effects.xProperties
+					? `<XProperties>${effects.xProperties}</XProperties>`
+					: ""
+			}</Note>`,
 		);
 		return { id: String(id), dynamic, tremolo: effects.tremolo };
 	}
@@ -807,6 +869,7 @@ export class GuitarProBinaryReader {
 			tremolo: null,
 			tags: "",
 			properties: "",
+			xProperties: "",
 		};
 		const flags = this.cursor.byte();
 		const flags2 = this.version >= 400 ? this.cursor.byte() : 0;
@@ -849,8 +912,13 @@ export class GuitarProBinaryReader {
 			}
 		}
 		if (flags2 & 0x20) {
-			effects.tags += `<Trill>${this.cursor.byte()}</Trill>`;
-			this.cursor.byte();
+			const trillFret = this.cursor.byte();
+			const speed = TRILL_PERIODS[this.cursor.byte()];
+			const tuning = track.tuning[stringIndex] ?? 0;
+			effects.tags += `<Trill>${trillFret + tuning}</Trill>`;
+			if (speed != null) {
+				effects.xProperties += `<XProperty id="688062467"><Int>${speed}</Int></XProperty>`;
+			}
 		}
 		if (flags2 & 0x02) {
 			effects.properties += '<Property name="PalmMuted"><Enable/></Property>';
@@ -936,22 +1004,27 @@ export class GuitarProBinaryReader {
 	): string {
 		const tag = (name: string, value: string) =>
 			value ? `<${name}>${escapeXml(value)}</${name}>` : "";
-		const trackXml = tracks.map(
-			(track, index) =>
-				`<Track id="${index}"><Name>${escapeXml(track.name)}</Name><GeneralMidi table="${
-					track.percussion ? "Percussion" : "GM"
-				}"><Program>${track.program}</Program><PrimaryChannel>${track.channel}</PrimaryChannel></GeneralMidi><Staves><Staff><Properties><Property name="Tuning"><Pitches>${[
-					...track.tuning,
-				]
-					.reverse()
-					.join(
-						" ",
-					)}</Pitches></Property><Property name="CapoFret"><Fret>${track.capo}</Fret></Property>${
-					track.diagrams.length
-						? `<Property name="DiagramCollection"><Items>${track.diagrams.join("")}</Items></Property>`
-						: ""
-				}</Properties></Staff></Staves>${lyricsXml(track.lyrics)}</Track>`,
-		);
+		const trackXml = tracks.map((track, index) => {
+			const pan = Math.min(16, Math.max(0, track.balance)) / 16;
+			const volume = Math.min(16, Math.max(0, track.volume)) / 16;
+			const transposeXml =
+				!track.percussion && isOctaveTransposedLegacyProgram(track.program)
+					? "<Transpose><Chromatic>0</Chromatic><Octave>-1</Octave></Transpose>"
+					: "";
+			return `<Track id="${index}"><Name>${escapeXml(track.name)}</Name>${transposeXml}<RSE><ChannelStrip version="E56"><Parameters>0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 1 0.5 ${pan} ${volume} 0.5 0.5 0.5</Parameters></ChannelStrip></RSE><GeneralMidi table="${
+				track.percussion ? "Percussion" : "GM"
+			}"><Program>${track.program}</Program><PrimaryChannel>${track.channel}</PrimaryChannel></GeneralMidi><Staves><Staff><Properties><Property name="Tuning"><Pitches>${[
+				...track.tuning,
+			]
+				.reverse()
+				.join(
+					" ",
+				)}</Pitches></Property><Property name="CapoFret"><Fret>${track.capo}</Fret></Property>${
+				track.diagrams.length
+					? `<Property name="DiagramCollection"><Items>${track.diagrams.join("")}</Items></Property>`
+					: ""
+			}</Properties></Staff></Staves>${lyricsXml(track.lyrics)}</Track>`;
+		});
 		const masterXml = masters.map((master, index) => {
 			const first = index * tracks.length;
 			const bars = tracks.map((_, offset) => first + offset).join(" ");
@@ -1198,6 +1271,8 @@ interface Track {
 	tablature: boolean;
 	program: number;
 	channel: number;
+	volume: number;
+	balance: number;
 	bassClef: boolean;
 	/** Chord diagram items of the GPIF `DiagramCollection`, and the ids of those written. */
 	diagrams: string[];
@@ -1223,6 +1298,7 @@ interface NoteEffects {
 	tremolo: string | null;
 	tags: string;
 	properties: string;
+	xProperties: string;
 }
 interface TempoChange {
 	bar: number;
@@ -1231,6 +1307,8 @@ interface TempoChange {
 }
 interface PlaybackInfo {
 	program: number;
+	volume: number;
+	balance: number;
 }
 interface ChordDiagram {
 	name: string;

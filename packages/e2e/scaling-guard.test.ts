@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { guardRatio, historyRetention, seed } from "./scaling-guard-support";
+import {
+	guardRatio,
+	historyRetention,
+	seed,
+	stableRetention,
+} from "./scaling-guard-support";
 import type { Operation } from "./scaling-operations";
 import { ScalingScoreBuilder } from "./scaling-score-builder";
 
@@ -31,21 +36,12 @@ describe("bounded-density measure scaling guards (64 → 256)", () => {
 		historyRetention(inputs[0]!, 256);
 		const samples = inputs.map((xml, index) =>
 			Array.from({ length: 3 }, () =>
-				historyRetention(xml, fixedEntries ? 256 : sizes[index]! * 4),
+				stableRetention(() =>
+					historyRetention(xml, fixedEntries ? 256 : sizes[index]! * 4),
+				),
 			),
 		);
 		const evidence = JSON.stringify({ sizes, fixedEntries, samples });
-		for (const sample of samples.flat()) {
-			expect(sample.retained, evidence).toBeGreaterThan(0);
-			// No-op collections at each boundary must be small relative to the
-			// released history. Setup-to-edit deltas are deliberately unused:
-			// the audit found unrelated temporary roots make them unstable.
-			const noise = Math.max(
-				Math.abs(sample.retainedControlBytes - sample.retainedBytes),
-				Math.abs(sample.releasedControlBytes - sample.releasedBytes),
-			);
-			expect(noise / sample.retained, evidence).toBeLessThan(0.1);
-		}
 		const small = Math.min(...samples[0]!.map((sample) => sample.retained));
 		const large = Math.min(...samples[1]!.map((sample) => sample.retained));
 		expect(large / small, evidence).toBeLessThan(fixedEntries ? 2 : 6);
@@ -95,4 +91,28 @@ describe("bounded-density measure scaling guards (64 → 256)", () => {
 
 	it("pitch-history retention grows less than 6x with 4x entries", () =>
 		guardRetention(false));
+});
+
+describe("pitch-history sample quality", () => {
+	const clean = {
+		entries: 256,
+		retainedControlBytes: 26447806,
+		retainedBytes: 26447835,
+		releasedBytes: 24476259,
+		releasedControlBytes: 24476259,
+		retained: 1971576,
+	};
+	const noisy = {
+		...clean,
+		retainedControlBytes: clean.retainedBytes + 529282,
+	};
+
+	it("replaces a noisy control before comparing retention", () => {
+		const samples = [noisy, clean];
+		expect(stableRetention(() => samples.shift()!)).toBe(clean);
+	});
+
+	it("rejects persistent control noise", () => {
+		expect(() => stableRetention(() => noisy)).toThrow("Unstable retention");
+	});
 });

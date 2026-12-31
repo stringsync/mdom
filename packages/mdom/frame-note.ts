@@ -25,7 +25,7 @@ export class FrameNote extends MElement {
 
 	/** `<fingering>`: the finger that stops this dot (`1`-`4`, `T`); null when unmarked. */
 	get fingering(): string | null {
-		return this.child("fingering")?.text ?? null;
+		return this.child("fingering")?.text?.trim() ?? null;
 	}
 
 	/** The `type` of the `<barre>` child (a barre spanning strings), or null when there is none. */

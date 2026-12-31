@@ -111,3 +111,24 @@ export async function guardRatio(
 	expect(small, evidence).toBeGreaterThan(0);
 	expect(large / small, evidence).toBeLessThan(6);
 }
+
+// A collection can release unrelated roots at either boundary. Replace only
+// noisy pairs so the scaling ratio still uses three clean samples per size.
+export function stableRetention(
+	measure: () => ReturnType<typeof historyRetention>,
+) {
+	const attempts = [];
+	for (let round = 0; round < guardRounds; round++) {
+		const sample = measure();
+		attempts.push(sample);
+		expect(sample.retained, JSON.stringify(sample)).toBeGreaterThan(0);
+		const noise = Math.max(
+			Math.abs(sample.retainedControlBytes - sample.retainedBytes),
+			Math.abs(sample.releasedControlBytes - sample.releasedBytes),
+		);
+		if (noise / sample.retained < 0.1) {
+			return sample;
+		}
+	}
+	throw new Error(`Unstable retention: ${JSON.stringify(attempts)}`);
+}

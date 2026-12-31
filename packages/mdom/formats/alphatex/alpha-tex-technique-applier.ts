@@ -28,6 +28,8 @@ export interface VoiceRenderState {
 	pendingLinks: PendingNoteLink[];
 	readonly openSlurs: Map<string, Note>;
 	readonly lyricTargetsByBar: Map<number, Note[]>;
+	/** Deferred spanner writes flushed after all notes in the track exist so span-number indexing scans the part once. */
+	readonly pendingSpans: Array<() => void>;
 }
 
 /** Applies alphaTex guitar techniques, spanners, tuplet brackets, and lyrics to mdom {@link Note}s. */
@@ -40,6 +42,7 @@ export class AlphaTexTechniqueApplier {
 			pendingLinks: [],
 			openSlurs: new Map(),
 			lyricTargetsByBar: new Map(),
+			pendingSpans: [],
 		};
 	}
 
@@ -62,7 +65,7 @@ export class AlphaTexTechniqueApplier {
 					? state.lastByString.get(stringNum)?.note
 					: state.lastLead?.note;
 			if (prev) {
-				prev.addTie(mNote);
+				state.pendingSpans.push(() => prev.addTie(mNote));
 			}
 		}
 
@@ -72,20 +75,26 @@ export class AlphaTexTechniqueApplier {
 			if (!matchesString) {
 				continue;
 			}
+			const origin = link.note;
 			if (link.kind === "hammer") {
 				// alphaTex `{h}` denotes either hammer-on or pull-off depending on pitch direction.
-				if (midi < link.midi) {
-					link.note.addPullOff(mNote);
-				} else {
-					link.note.addHammerOn(mNote);
-				}
+				const isPull = midi < link.midi;
+				state.pendingSpans.push(() => {
+					if (isPull) {
+						origin.addPullOff(mNote);
+					} else {
+						origin.addHammerOn(mNote);
+					}
+				});
 			} else if (link.kind === "pull") {
-				link.note.addPullOff(mNote);
+				state.pendingSpans.push(() => origin.addPullOff(mNote));
 			} else if (link.kind === "slide-legato") {
-				link.note.addSlide(mNote);
-				link.note.addSlur(mNote);
+				state.pendingSpans.push(() => {
+					origin.addSlide(mNote);
+					origin.addSlur(mNote);
+				});
 			} else if (link.kind === "slide-shift") {
-				link.note.addSlide(mNote);
+				state.pendingSpans.push(() => origin.addSlide(mNote));
 			}
 		}
 
@@ -132,7 +141,7 @@ export class AlphaTexTechniqueApplier {
 		if (ne.slurId !== null) {
 			const open = state.openSlurs.get(ne.slurId);
 			if (open) {
-				open.addSlur(mNote);
+				state.pendingSpans.push(() => open.addSlur(mNote));
 				state.openSlurs.delete(ne.slurId);
 			} else {
 				state.openSlurs.set(ne.slurId, mNote);
@@ -185,7 +194,7 @@ export class AlphaTexTechniqueApplier {
 			mNote.setLetRing(true);
 		}
 		if (ne.vibrato || be.vibrato) {
-			mNote.addVibrato(mNote);
+			state.pendingSpans.push(() => mNote.addVibrato(mNote));
 		}
 		if (ne.staccato || be.staccato) {
 			mNote.addArticulation("staccato");
@@ -213,9 +222,10 @@ export class AlphaTexTechniqueApplier {
 		}
 	}
 
-	/** Group consecutive tuplet beats within one measure and attach paired `<tuplet>` brackets. */
+	/** Group consecutive tuplet beats within one measure and queue paired `<tuplet>` brackets. */
 	applyTupletBrackets(
 		entries: Array<{ note: Note; ratio: AlphaTexTupletRatio | null }>,
+		state: VoiceRenderState,
 	): void {
 		let index = 0;
 		while (index < entries.length) {
@@ -234,9 +244,13 @@ export class AlphaTexTechniqueApplier {
 				index++;
 				count++;
 			}
-			entries[start]!.note.addTuplet(entries[index]!.note, {
-				bracket: true,
-				showNumber: "actual",
+			const first = entries[start]!.note;
+			const last = entries[index]!.note;
+			state.pendingSpans.push(() => {
+				first.addTuplet(last, {
+					bracket: true,
+					showNumber: "actual",
+				});
 			});
 			index++;
 		}

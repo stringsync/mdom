@@ -102,6 +102,113 @@ describe("Guitar Pro percussion import", () => {
 		);
 	});
 
+	it("detects GP6 drum tracks from Instrument ref or channel 9 neutral clef", async () => {
+		const refGpif = percussionGpif('<Instrument ref="drumkit"/>', [
+			'<Properties><Property name="Element"><Element>1</Element></Property><Property name="Variation"><Variation>0</Variation></Property></Properties>',
+		]);
+		const refDoc = await new GuitarProParser().parseFromBytes(
+			await archive(refGpif),
+		);
+		expect(refDoc.score.parts[0]!.measures[0]!.getClef("1")?.sign).toBe(
+			"percussion",
+		);
+		expect(drum(refDoc.score.parts[0]!.measures[0]!.notes[0]!).name).toBe(
+			"Snare (hit)",
+		);
+
+		const channelGpif = percussionGpif(
+			"<GeneralMidi><Program>0</Program><PrimaryChannel>9</PrimaryChannel></GeneralMidi>",
+			[
+				'<Properties><Property name="Element"><Element>0</Element></Property><Property name="Variation"><Variation>0</Variation></Property></Properties>',
+			],
+		);
+		const channelDoc = await new GuitarProParser().parseFromBytes(
+			await archive(channelGpif),
+		);
+		expect(drum(channelDoc.score.parts[0]!.measures[0]!.notes[0]!).name).toBe(
+			"Kick (hit)",
+		);
+
+		const nonPercussionGpif = percussionGpif(
+			'<Instrument ref="e-gtr6"/><GeneralMidi><Program>25</Program><PrimaryChannel>0</PrimaryChannel></GeneralMidi>',
+			[
+				'<Properties><Property name="String"><String>0</String></Property><Property name="Fret"><Fret>0</Fret></Property></Properties>',
+			],
+		);
+		await expect(
+			new GuitarProParser().parseFromBytes(await archive(nonPercussionGpif)),
+		).rejects.toThrow(
+			"Guitar Pro neutral clefs are only supported on percussion tracks",
+		);
+	});
+
+	it("maps GP6 ride hit, edge, and bell to the same Ride cymbal", async () => {
+		const gpif = percussionGpif('<Instrument ref="drumkit"/>', [
+			'<Properties><Property name="Element"><Element>15</Element></Property><Property name="Variation"><Variation>0</Variation></Property></Properties>',
+			'<Properties><Property name="Element"><Element>15</Element></Property><Property name="Variation"><Variation>1</Variation></Property></Properties>',
+			'<Properties><Property name="Element"><Element>15</Element></Property><Property name="Variation"><Variation>2</Variation></Property></Properties>',
+		]);
+		const document = await new GuitarProParser().parseFromBytes(
+			await archive(gpif),
+		);
+
+		expect(document.score.parts[0]!.measures[0]!.notes.map(drum)).toEqual([
+			{
+				name: "Ride (middle)",
+				key: 52,
+				position: { step: "F", octave: 5 },
+				notehead: "x",
+			},
+			{
+				name: "Ride (edge)",
+				key: 52,
+				position: { step: "F", octave: 5 },
+				notehead: "x",
+			},
+			{
+				name: "Ride (bell)",
+				key: 54,
+				position: { step: "F", octave: 5 },
+				notehead: "diamond",
+			},
+		]);
+	});
+
+	it("reads GP5 Roland GS percussion keys 27, 28, and 32", async () => {
+		const gpif = percussionGpif(
+			'<GeneralMidi table="Percussion"><Program>0</Program><PrimaryChannel>9</PrimaryChannel></GeneralMidi>',
+			[27, 28, 32].map(
+				(key) =>
+					`<Properties><Property name="String"><String>0</String></Property><Property name="Fret"><Fret>${key}</Fret></Property></Properties>`,
+			),
+		);
+		const document = await new GuitarProParser().parseFromBytes(
+			await archive(gpif),
+		);
+
+		expect(document.score.parts[0]!.measures[0]!.notes.map(drum)).toEqual([
+			{
+				name: "High Q (hit)",
+				key: 28,
+				position: { step: "C", octave: 5 },
+				notehead: null,
+			},
+			{
+				name: "Slap (hit)",
+				key: 29,
+				position: { step: "C", octave: 5 },
+				notehead: "x",
+			},
+			{
+				name: "Square Click (hit)",
+				key: 33,
+				position: { step: "C", octave: 5 },
+				notehead: "x",
+			},
+		]);
+		expect(schemaErrors(document)).toEqual([]);
+	});
+
 	it("rejects a drum no kit articulation plays", async () => {
 		const gpif = percussionGpif(
 			'<GeneralMidi table="Percussion"><Program>0</Program><PrimaryChannel>9</PrimaryChannel></GeneralMidi>',
@@ -110,7 +217,7 @@ describe("Guitar Pro percussion import", () => {
 			],
 		);
 
-		expect(
+		await expect(
 			new GuitarProParser().parseFromBytes(await archive(gpif)),
 		).rejects.toThrow("Unknown Guitar Pro drum: 5");
 	});
@@ -361,7 +468,7 @@ describe("Guitar Pro percussion export", () => {
 			octave: 4,
 		});
 
-		expect(
+		await expect(
 			new GuitarProSerializer().serializeToBytes(document),
 		).rejects.toThrow("cannot mix pitched and unpitched notes");
 	});

@@ -32,7 +32,12 @@ import {
 	type StatefulMeasureStyleKind,
 } from "./measure-style";
 import { Note, WRITE_DIVISIONS } from "./note";
-import { measureIndexIn, measureRestDuration, Part } from "./part";
+import {
+	measureIndexIn,
+	measureRestDuration,
+	Part,
+	resolveReadStaff,
+} from "./part";
 import { Print } from "./print";
 import { cloneElement } from "./registry";
 import {
@@ -133,8 +138,12 @@ export class Measure extends MElement {
 	 * omits `staff`, as grand-staff exports often write the lower staff's clef.
 	 */
 	getClef(staff = "1"): Clef | null {
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return null;
+		}
 		const pick = (attrs: MElement) =>
-			attrs.childrenOfType(Clef).find((clef) => clef.staff === staff);
+			attrs.childrenOfType(Clef).find((clef) => clef.staff === target);
 		const leading = leadingAttributes(this);
 		for (let index = leading.length - 1; index >= 0; index--) {
 			const found = pick(leading[index]!);
@@ -146,7 +155,7 @@ export class Measure extends MElement {
 		if (beatZero) {
 			return beatZero;
 		}
-		return this.attributeBack(`clef:${staff}`, pick);
+		return this.attributeBack(`clef:${target}`, pick);
 	}
 
 	/**
@@ -233,10 +242,14 @@ export class Measure extends MElement {
 
 	/** `<staff-lines>` in effect for `staff` (default '1'); 5 lines when unspecified. */
 	getStaveLines(staff = "1"): number {
-		const lines = this.attributeBack(`staff-lines:${staff}`, (attrs) =>
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return 5;
+		}
+		const lines = this.attributeBack(`staff-lines:${target}`, (attrs) =>
 			attrs
 				.childrenNamed("staff-details")
-				.filter((details) => appliesToStaff(details, staff))
+				.filter((details) => appliesToStaff(details, target))
 				.map((details) => details.child("staff-lines"))
 				.find((node) => node != null),
 		);
@@ -251,10 +264,14 @@ export class Measure extends MElement {
 	 * {@link getStaveLines} answers 5 to either way.
 	 */
 	getStaffDetails(staff = "1"): StaffDetails | null {
-		return this.attributeBack(`staff-details:${staff}`, (attrs) =>
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return null;
+		}
+		return this.attributeBack(`staff-details:${target}`, (attrs) =>
 			attrs
 				.childrenOfType(StaffDetails)
-				.find((details) => appliesToStaff(details, staff)),
+				.find((details) => appliesToStaff(details, target)),
 		);
 	}
 
@@ -312,11 +329,15 @@ export class Measure extends MElement {
 	 * sets none, or when no `<staff-details>` applies.
 	 */
 	getLineDetails(staff = "1"): LineDetail[] {
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return [];
+		}
 		return [
-			...(this.attributeBack(`line-details:${staff}`, (attrs) => {
+			...(this.attributeBack(`line-details:${target}`, (attrs) => {
 				const details = attrs
 					.childrenNamed("staff-details")
-					.find((node) => appliesToStaff(node, staff));
+					.find((node) => appliesToStaff(node, target));
 				return details ? details.childrenOfType(LineDetail) : undefined;
 			}) ?? []),
 		];
@@ -329,11 +350,15 @@ export class Measure extends MElement {
 	 * {@link getClef}.
 	 */
 	getStaffTunings(staff = "1"): StaffTuning[] {
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return [];
+		}
 		return [
-			...(this.attributeBack(`staff-tunings:${staff}`, (attrs) => {
+			...(this.attributeBack(`staff-tunings:${target}`, (attrs) => {
 				const details = attrs
 					.childrenNamed("staff-details")
-					.find((node) => appliesToStaff(node, staff));
+					.find((node) => appliesToStaff(node, target));
 				const tunings = details?.childrenOfType(StaffTuning);
 				return tunings && tunings.length > 0 ? tunings : undefined;
 			}) ?? []),
@@ -355,8 +380,12 @@ export class Measure extends MElement {
 	 * {@link endBeat} and engraves as the courtesy clef before the barline.
 	 */
 	clefChanges(staff = "1"): Array<{ beat: number; clef: Clef }> {
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return [];
+		}
 		return this.attributeChanges((attrs) =>
-			attrs.childrenOfType(Clef).filter((clef) => clef.staff === staff),
+			attrs.childrenOfType(Clef).filter((clef) => clef.staff === target),
 		).map(({ beat, value }) => ({ beat, clef: value }));
 	}
 
@@ -392,10 +421,14 @@ export class Measure extends MElement {
 	staffDetailsChanges(
 		staff = "1",
 	): Array<{ beat: number; staffDetails: StaffDetails }> {
+		const target = resolveReadStaff(this.closest(Part), staff);
+		if (target === null) {
+			return [];
+		}
 		return this.attributeChanges((attrs) =>
 			attrs
 				.childrenOfType(StaffDetails)
-				.filter((details) => appliesToStaff(details, staff)),
+				.filter((details) => appliesToStaff(details, target)),
 		).map(({ beat, value }) => ({ beat, staffDetails: value }));
 	}
 

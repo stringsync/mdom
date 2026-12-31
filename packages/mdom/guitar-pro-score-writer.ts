@@ -3,6 +3,7 @@
 // Copyright © 2025 Daniel Kuschny and Contributors.
 import { type Chord, groupChords } from "./chord";
 import { Direction } from "./direction";
+import { MUSICXML_BAROQUE_ORNAMENTS } from "./guitar-pro-beat-effect-tables";
 import { GuitarProBeatEffectWriter } from "./guitar-pro-beat-effect-writer";
 import { writeDiagram } from "./guitar-pro-diagrams";
 import { GuitarProDirectionIndex } from "./guitar-pro-direction-index";
@@ -21,6 +22,7 @@ import {
 	GuitarProPlayback,
 	type GuitarProTransposition,
 } from "./guitar-pro-playback";
+import { concertKeyFifths, sameConcertKey } from "./guitar-pro-transposition";
 import { GuitarProValues } from "./guitar-pro-values";
 import { GuitarProXml as X } from "./guitar-pro-xml";
 import type { Harmony } from "./harmony";
@@ -29,6 +31,7 @@ import { appendChildren, MElement } from "./m-element";
 import type { Measure } from "./measure";
 import type { Note } from "./note";
 import type { Part } from "./part";
+import { diatonicSteps, transposePitch } from "./pitch";
 import { childIndexIn, divisionsBackFrom } from "./signature";
 import type { Sound } from "./sound";
 import { onsetOf } from "./timeline";
@@ -133,10 +136,14 @@ export class GuitarProScoreWriter {
 			this.tables.set(name, X.add(this.root, name));
 			this.entries.set(name, []);
 		}
+		const transpositions = parts.map((part) => this.transposition(part));
+		const anyChromaticTransposition = transpositions.some(
+			(item) => item.chromatic !== 0,
+		);
 		const passes = this.endingPasses(first);
 		let feel: string | null = null;
 		for (const measure of first.measures) {
-			const master = this.masterBar(measure);
+			const master = this.masterBar(measure, parts, transpositions);
 			this.entries.get("MasterBars")!.push(master);
 			this.masterBars.push(master);
 			if (passes[measure.index]!.length) {
@@ -212,7 +219,7 @@ export class GuitarProScoreWriter {
 					}
 				}
 			}
-			const transposition = this.transposition(part);
+			const transposition = transpositions[index]!;
 			const drums = this.isPercussion(part);
 			// A Guitar Pro track holds at most a grand staff, so a part with more staves splits into consecutive tracks of up to two.
 			for (let firstStaff = 1; firstStaff <= staffCount; firstStaff += 2) {
@@ -241,28 +248,39 @@ export class GuitarProScoreWriter {
 						1,
 						16,
 					) - 1;
+				const midi = part.midiInstruments[0];
 				new GuitarProPlayback().write(
 					track,
 					program,
 					channel,
 					transposition,
 					drums,
+					{ volume: midi?.volume ?? null, pan: midi?.pan ?? null },
 				);
 				const kit = drums ? [...guitarProDrumKit] : null;
 				const staves = X.add(track, "Staves");
+				const trackStaves: string[] = [];
 				for (
 					let staff = firstStaff;
 					staff <= Math.min(firstStaff + 1, staffCount);
 					staff++
 				) {
+					const staffId = String(staff);
+					trackStaves.push(staffId);
 					this.writeStaff(
 						part,
 						staves,
-						String(staff),
-						transposition.shift,
+						staffId,
+						transposition,
+						anyChromaticTransposition,
 						kit,
 					);
 				}
+				this.effects.writeSustainPedals(
+					track.child("Automations")!,
+					part,
+					trackStaves,
+				);
 				if (kit) {
 					writeDrumKit(
 						track.child("InstrumentSet")!,
@@ -313,7 +331,11 @@ export class GuitarProScoreWriter {
 			X.add(node, tag, text);
 		}
 	}
-	private masterBar(measure: Measure): MElement {
+	private masterBar(
+		measure: Measure,
+		parts?: readonly Part[],
+		transpositions?: readonly WriterTransposition[],
+	): MElement {
 		const time = measure.getTime();
 		if (time && (time.components.length !== 1 || time.isSenzaMisura)) {
 			throw new Error("Guitar Pro export requires a simple time signature");
@@ -334,7 +356,9 @@ export class GuitarProScoreWriter {
 			throw new Error("Guitar Pro time denominator must be a power of two");
 		}
 		const node = new MElement("MasterBar");
-		this.key(node, measure, "1");
+		if (parts && transpositions) {
+			this.key(node, measure, parts, transpositions);
+		}
 		X.add(node, "Time", `${numerator}/${denominator}`);
 		if (measure.isImplicit && measure.index > 0) {
 			this.values.unsupported("pickups after the first measure");
@@ -547,20 +571,52 @@ export class GuitarProScoreWriter {
 		const divisions = divisionsBackFrom(measure, childIndexIn(measure, sound));
 		return onset == null || !divisions ? null : onset / divisions;
 	}
-	private key(parent: MElement, measure: Measure, staff: string): void {
-		const key = measure.getKey(staff);
+	private key(
+		parent: MElement,
+		measure: Measure,
+		parts: readonly Part[],
+		transpositions: readonly WriterTransposition[],
+	): void {
+		const concertPartIndex = transpositions.findIndex(
+			(item) => item.chromatic === 0,
+		);
+		const sourceIndex = concertPartIndex >= 0 ? concertPartIndex : 0;
+		const sourceMeasure =
+			parts[sourceIndex]!.measures[measure.index] ?? measure;
+		const key = sourceMeasure.getKey("1");
 		const mode = key?.mode;
 		if (mode && mode !== "major" && mode !== "minor") {
 			this.values.unsupported(`key mode ${mode}`);
 		}
-		const node = X.add(parent, "Key");
-		X.add(
-			node,
-			"AccidentalCount",
-			GuitarProValues.integer(key?.fifths ?? 0, "key fifths", -7, 7),
+		const sourceFifths = GuitarProValues.integer(
+			key?.fifths ?? 0,
+			"key fifths",
+			-7,
+			7,
 		);
+		const fifths = concertKeyFifths(sourceFifths, transpositions[sourceIndex]!);
+		let preferFlats = fifths < 0;
+		for (const [partIndex, transposition] of transpositions.entries()) {
+			if (transposition.chromatic === 0) {
+				continue;
+			}
+			const partKey = parts[partIndex]!.measures[measure.index]?.getKey("1");
+			const writtenFifths = partKey?.fifths ?? 0;
+			if (Math.abs(transposition.chromatic) === 6) {
+				preferFlats =
+					7 * transposition.chromatic - 12 * transposition.diatonic > 0;
+				break;
+			}
+			if (writtenFifths < 0) {
+				preferFlats = true;
+				break;
+			}
+			preferFlats = false;
+		}
+		const node = X.add(parent, "Key");
+		X.add(node, "AccidentalCount", fifths);
 		X.add(node, "Mode", mode === "minor" ? "Minor" : "Major");
-		X.add(node, "TransposeAs", (key?.fifths ?? 0) < 0 ? "Flats" : "Sharps");
+		X.add(node, "TransposeAs", preferFlats ? "Flats" : "Sharps");
 	}
 	private tempos(measure: Measure): TempoChange[] {
 		const result: TempoChange[] = [];
@@ -608,7 +664,7 @@ export class GuitarProScoreWriter {
 					this.values.unsupported("non-numeric or compound metronome marks");
 					continue;
 				}
-				const duration = GuitarProValues.durations[unit.type];
+				const duration = GuitarProValues.durations.get(unit.type);
 				if (duration == null) {
 					throw new Error(`Unsupported metronome beat unit: ${unit.type}`);
 				}
@@ -628,18 +684,29 @@ export class GuitarProScoreWriter {
 	 * The one `<transpose>` a GPIF track can carry. Written pitches stay as notated;
 	 * the track records the written-to-sounding shift, as Guitar Pro does.
 	 */
-	private transposition(part: Part): GuitarProTransposition {
-		let found: GuitarProTransposition | null = null;
+	private transposition(part: Part): WriterTransposition {
+		let found: WriterTransposition | null = null;
 		for (const measure of part.measures) {
 			for (let staff = 1; staff <= measure.staveCount; staff++) {
 				const transpose = measure.getTranspose(String(staff));
+				const chromatic = GuitarProValues.integer(
+					transpose?.chromatic ?? 0,
+					"transpose chromatic",
+					-11,
+					11,
+				);
+				const diatonic =
+					transpose?.diatonic != null
+						? GuitarProValues.integer(
+								transpose.diatonic,
+								"transpose diatonic",
+								-6,
+								6,
+							)
+						: diatonicSteps({ chromatic }) || 0;
 				const current = {
-					chromatic: GuitarProValues.integer(
-						transpose?.chromatic ?? 0,
-						"transpose chromatic",
-						-11,
-						11,
-					),
+					chromatic,
+					diatonic,
 					octave: GuitarProValues.integer(
 						transpose?.octaveChange ?? 0,
 						"transpose octave-change",
@@ -653,6 +720,7 @@ export class GuitarProScoreWriter {
 				if (
 					found &&
 					(found.chromatic !== current.chromatic ||
+						found.diatonic !== current.diatonic ||
 						found.octave !== current.octave)
 				) {
 					throw new Error(
@@ -662,7 +730,7 @@ export class GuitarProScoreWriter {
 				found = { ...current, shift: 0 };
 			}
 		}
-		const result = found ?? { chromatic: 0, octave: 0, shift: 0 };
+		const result = found ?? { chromatic: 0, diatonic: 0, octave: 0, shift: 0 };
 		result.shift = result.chromatic + 12 * result.octave;
 		return result;
 	}
@@ -681,9 +749,11 @@ export class GuitarProScoreWriter {
 		part: Part,
 		staves: MElement,
 		id: string,
-		shift: number,
+		transposition: WriterTransposition,
+		anyChromaticTransposition: boolean,
 		kit: GuitarProDrumArticulation[] | null,
 	): void {
+		const shift = transposition.shift;
 		const drums = kit != null;
 		const first = part.measures[0]!;
 		const tunings = first
@@ -709,7 +779,15 @@ export class GuitarProScoreWriter {
 		if (drums && tuning.length) {
 			throw new Error("Guitar Pro percussion staves cannot have a tuning");
 		}
-		const ctx: StaffContext = { id, tuning, capo, pitches, shift, kit };
+		const ctx: StaffContext = {
+			id,
+			tuning,
+			capo,
+			pitches,
+			shift,
+			transposition,
+			kit,
+		};
 		const ottavas = this.effects.ottavas(part, id);
 		const node = X.add(staves, "Staff");
 		X.addProperty(node, "CapoFret", "Fret", tuning.length ? capo : 0);
@@ -725,21 +803,7 @@ export class GuitarProScoreWriter {
 		// Identical chord symbols share one diagram, as Guitar Pro's own do.
 		const diagrams = new Map<string, string | null>();
 		const diagramItems = new MElement("Items");
-		const voiceIds = [
-			...new Set(
-				part.measures.flatMap((measure) =>
-					measure.notes
-						.filter((note) => note.staff === id)
-						.map((note) => note.voice),
-				),
-			),
-		];
-		if (voiceIds.length > 4) {
-			throw new Error("Guitar Pro supports at most four voices per staff");
-		}
-		if (!voiceIds.length) {
-			voiceIds.push("1");
-		}
+		const voiceSlots = this.staffVoiceSlots(part, id);
 		for (const measure of part.measures) {
 			const current = measure
 				.getStaffTunings(id)
@@ -777,11 +841,23 @@ export class GuitarProScoreWriter {
 			}
 			const bar = this.entry("Bars", "Bar");
 			X.add(bar, "Clef", clefName);
-			// GPIF stores the shared key in MasterBar; different staff keys cannot be encoded faithfully.
+			// GPIF stores the shared concert key in MasterBar; different concert keys cannot be encoded faithfully.
 			const sharedKey = this.masterBars[measure.index]!.child("Key")!;
+			const staffConcertFifths = concertKeyFifths(
+				GuitarProValues.integer(
+					measure.getKey(id)?.fifths ?? 0,
+					"key fifths",
+					-7,
+					7,
+				),
+				transposition,
+			);
 			if (
-				Number(sharedKey.child("AccidentalCount")!.text) !==
-					(measure.getKey(id)?.fifths ?? 0) ||
+				!sameConcertKey(
+					Number(sharedKey.child("AccidentalCount")!.text),
+					staffConcertFifths,
+					anyChromaticTransposition,
+				) ||
 				sharedKey.child("Mode")!.text!.toLowerCase() !==
 					(measure.getKey(id)?.mode ?? "major")
 			) {
@@ -795,7 +871,21 @@ export class GuitarProScoreWriter {
 			const harmonies = measure.harmonies.filter(
 				(harmony) => harmony.staff === id,
 			);
-			for (const voiceId of voiceIds) {
+			for (const [slot, voiceId] of voiceSlots[measure.index]!.entries()) {
+				if (voiceId === null) {
+					if (slot === 0) {
+						const voice = this.entry("Voices", "Voice");
+						X.add(
+							voice,
+							"Beats",
+							this.rhythmBeat("whole", 0).getAttribute("id")!,
+						);
+						voices.push(voice.getAttribute("id")!);
+					} else {
+						voices.push("-1");
+					}
+					continue;
+				}
 				const voice = this.entry("Voices", "Voice");
 				voices.push(voice.getAttribute("id")!);
 				const beats: string[] = [];
@@ -903,6 +993,73 @@ export class GuitarProScoreWriter {
 			}).append(diagramItems);
 		}
 	}
+	/**
+	 * Maps each measure's active voices on one staff into GPIF's four voice slots.
+	 * Active voices keep their previous bar's slot so cross-bar slurs stay aligned;
+	 * when all four slots have been used, the inactive slot used farthest in the future
+	 * is reused.
+	 */
+	private staffVoiceSlots(part: Part, staffId: string): (string | null)[][] {
+		const activePerMeasure = part.measures.map((measure) => [
+			...new Set(
+				measure.notes
+					.filter((note) => note.staff === staffId)
+					.map((note) => note.voice),
+			),
+		]);
+		const slots: (string | null)[] = [null, null, null, null];
+		return activePerMeasure.map((active, measureIndex) => {
+			if (active.length > 4) {
+				throw new Error("Guitar Pro supports at most four voices per staff");
+			}
+			const activeSet = new Set(active);
+			for (const voiceId of active) {
+				if (slots.includes(voiceId)) {
+					continue;
+				}
+				let target = slots.indexOf(null);
+				if (target === -1) {
+					let farthest = -1;
+					for (let slot = 0; slot < slots.length; slot++) {
+						const occupant = slots[slot]!;
+						if (activeSet.has(occupant)) {
+							continue;
+						}
+						let nextUse = Number.POSITIVE_INFINITY;
+						for (
+							let future = measureIndex + 1;
+							future < activePerMeasure.length;
+							future++
+						) {
+							if (activePerMeasure[future]!.includes(occupant)) {
+								nextUse = future;
+								break;
+							}
+						}
+						if (nextUse > farthest) {
+							farthest = nextUse;
+							target = slot;
+						}
+					}
+				}
+				slots[target] = voiceId;
+			}
+			let lastActive = -1;
+			for (let slot = 0; slot < slots.length; slot++) {
+				if (slots[slot] !== null && activeSet.has(slots[slot]!)) {
+					lastActive = slot;
+				}
+			}
+			if (lastActive === -1) {
+				return [null];
+			}
+			return slots
+				.slice(0, lastActive + 1)
+				.map((voiceId) =>
+					voiceId !== null && activeSet.has(voiceId) ? voiceId : null,
+				);
+		});
+	}
 	/** The id of the staff diagram for a harmony, adding it on first use; null when it cannot be written. */
 	private diagram(
 		harmony: Harmony,
@@ -1001,7 +1158,7 @@ export class GuitarProScoreWriter {
 						(note2) => note2.voice === note.voice && note2.staff === note.staff,
 					).length === 1));
 		const type = fullRest ? "whole" : (note.type ?? "");
-		const duration = GuitarProValues.durations[type];
+		const duration = GuitarProValues.durations.get(type);
 		if (duration == null) {
 			throw new Error(
 				`Guitar Pro export requires a supported note type, got ${note.type}`,
@@ -1285,16 +1442,39 @@ export class GuitarProScoreWriter {
 		X.addProperty(node, "String", "String", string);
 		X.addProperty(node, "Fret", "Fret", fret);
 		X.addProperty(node, "Midi", "Number", midi);
-		const concert = GuitarProValues.pitch(midi, {
-			flats: (source.measure.getKey(source.staff)?.fifths ?? 0) < 0,
-		});
-		const written = staff.shift
-			? {
-					step: source.pitch.step,
-					alter: source.pitch.alter ?? 0,
-					octave: source.pitch.octave,
-				}
-			: concert;
+		const flats = (source.measure.getKey(source.staff)?.fifths ?? 0) < 0;
+		const accidentalOf = (alter: number | undefined): string | undefined =>
+			(
+				({ "-2": "bb", "-1": "b", "0": "", "1": "#", "2": "x" }) as Record<
+					string,
+					string
+				>
+			)[String(alter ?? 0)];
+		const written =
+			accidentalOf(source.pitch.alter) != null
+				? {
+						step: source.pitch.step,
+						alter: source.pitch.alter ?? 0,
+						octave: source.pitch.octave,
+					}
+				: GuitarProValues.pitch(writtenMidi, { flats });
+		let concert = written;
+		if (staff.shift) {
+			const transposed = transposePitch(written, {
+				diatonic: staff.transposition.diatonic,
+				chromatic: staff.transposition.chromatic,
+				octaveChange: staff.transposition.octave,
+			});
+			const concertFlats =
+				concertKeyFifths(
+					source.measure.getKey(source.staff)?.fifths ?? 0,
+					staff.transposition,
+				) < 0;
+			concert =
+				accidentalOf(transposed.alter) != null
+					? transposed
+					: GuitarProValues.pitch(midi, { flats: concertFlats });
+		}
 		for (const [name, pitch] of [
 			["ConcertPitch", concert],
 			["TransposedPitch", written],
@@ -1304,17 +1484,11 @@ export class GuitarProScoreWriter {
 			});
 			const mElement = X.add(prop, "Pitch");
 			X.add(mElement, "Step", pitch.step);
-			X.add(
-				mElement,
-				"Accidental",
-				({ "-1": "b", "0": "", "1": "#" } as Record<string, string>)[
-					String(pitch.alter)
-				]!,
-			);
+			X.add(mElement, "Accidental", accidentalOf(pitch.alter)!);
 			X.add(mElement, "Octave", pitch.octave + 1);
 		}
 		X.add(node, "InstrumentArticulation", 0);
-		this.marks(source, node, piece, true);
+		this.marks(source, node, piece, true, staff.shift);
 		return node;
 	}
 	/** Ties, then techniques and accents on a note's first piece; shared with drum notes. */
@@ -1323,6 +1497,7 @@ export class GuitarProScoreWriter {
 		node: MElement,
 		piece: { index: number; count: number },
 		techniques: boolean,
+		shift = 0,
 	): void {
 		const start =
 			piece.index < piece.count - 1 ||
@@ -1344,17 +1519,18 @@ export class GuitarProScoreWriter {
 			return;
 		}
 		if (techniques) {
-			this.techniques(source, node);
+			this.techniques(source, node, shift);
 		}
 		const accent =
 			(source.articulations.includes("staccato") ? 1 : 0) |
 			(source.articulations.includes("strong-accent") ? 4 : 0) |
-			(source.articulations.includes("accent") ? 8 : 0);
+			(source.articulations.includes("accent") ? 8 : 0) |
+			(source.articulations.includes("tenuto") ? 16 : 0);
 		if (accent) {
 			X.add(node, "Accent", accent);
 		}
 	}
-	private techniques(source: Note, node: MElement): void {
+	private techniques(source: Note, node: MElement, shift: number): void {
 		const flag = (name: string) => {
 			const prop = X.add(node.child("Properties")!, "Property", undefined, {
 				name,
@@ -1431,6 +1607,30 @@ export class GuitarProScoreWriter {
 		const vibrato = this.vibratos.get(source);
 		if (vibrato) {
 			X.add(node, "Vibrato", vibrato);
+		}
+		if (
+			source.ornaments.some(
+				(ornament) => ornament.ornamentType === "trill-mark",
+			)
+		) {
+			X.add(node, "Trill", trillTargetMidi(source, shift));
+			const xProperties =
+				node.child("XProperties") ?? X.add(node, "XProperties");
+			X.add(
+				X.add(xProperties, "XProperty", undefined, { id: "688062467" }),
+				"Int",
+				120,
+			);
+		}
+		const baroque = source.ornaments.flatMap((ornament) => {
+			const name = MUSICXML_BAROQUE_ORNAMENTS[ornament.ornamentType];
+			return name ? [name] : [];
+		});
+		if (baroque.length > 1) {
+			this.values.unsupported("multiple ornaments on one note");
+		}
+		if (baroque.length >= 1) {
+			X.add(node, "Ornament", baroque[0]!);
 		}
 	}
 	/**
@@ -1590,7 +1790,7 @@ export class GuitarProScoreWriter {
 	}
 	private rests(beats: string[], gap: number): void {
 		let remaining = gap;
-		for (const [type, duration] of Object.entries(GuitarProValues.durations)) {
+		for (const [type, duration] of GuitarProValues.durations) {
 			const size = 4 / duration;
 			while (remaining >= size - 1e-8) {
 				beats.push(this.rhythmBeat(type, 0).getAttribute("id")!);
@@ -1613,7 +1813,6 @@ export class GuitarProScoreWriter {
 			"fingering",
 			"pluck",
 			"wedge",
-			"pedal",
 			"non-arpeggiate",
 			"senza-misura",
 		]);
@@ -1651,6 +1850,7 @@ export class GuitarProScoreWriter {
 						"staccato",
 						"accent",
 						"strong-accent",
+						"tenuto",
 						...GuitarProValues.slideMarks.map(([, name]) => name),
 					].includes(mark.tag)
 				) {
@@ -1658,42 +1858,74 @@ export class GuitarProScoreWriter {
 				}
 			}
 		}
-		const supportedChildren: Record<string, string[]> = {
-			notations: [
-				"tied",
-				"tuplet",
-				"technical",
-				"articulations",
-				"fermata",
-				"arpeggiate",
+		if (
+			element.tag === "ornaments" &&
+			element.parent?.parent?.child("unpitched")
+		) {
+			for (const mark of element.childrenOfType(MElement)) {
+				if (!["tremolo", "wavy-line"].includes(mark.tag)) {
+					this.values.unsupported(`<${mark.tag}> on percussion`);
+				}
+			}
+		}
+		const supportedChildren: ReadonlyMap<string, readonly string[]> = new Map([
+			[
+				"notations",
+				[
+					"tied",
+					"tuplet",
+					"technical",
+					"articulations",
+					"fermata",
+					"arpeggiate",
+					"ornaments",
+					"slur",
+					"slide",
+					"glissando",
+				],
+			],
+			[
 				"ornaments",
-				"slur",
-				"slide",
-				"glissando",
+				[
+					"tremolo",
+					"wavy-line",
+					"trill-mark",
+					"turn",
+					"inverted-turn",
+					"mordent",
+					"inverted-mordent",
+				],
 			],
-			ornaments: ["tremolo", "wavy-line"],
-			technical: [
-				"string",
-				"fret",
-				"harmonic",
-				"bend",
-				"other-technical",
-				"up-bow",
-				"down-bow",
-				"tap",
-				"hammer-on",
-				"pull-off",
+			[
+				"technical",
+				[
+					"string",
+					"fret",
+					"harmonic",
+					"bend",
+					"other-technical",
+					"up-bow",
+					"down-bow",
+					"tap",
+					"hammer-on",
+					"pull-off",
+					"golpe",
+				],
 			],
-			"direction-type": [
-				"metronome",
-				"dynamics",
-				"words",
-				"segno",
-				"coda",
-				"octave-shift",
+			[
+				"direction-type",
+				[
+					"metronome",
+					"dynamics",
+					"words",
+					"segno",
+					"coda",
+					"octave-shift",
+					"pedal",
+				],
 			],
-		};
-		const allowed = supportedChildren[element.tag];
+		]);
+		const allowed = supportedChildren.get(element.tag);
 		if (allowed) {
 			for (const child of element.childrenOfType(MElement)) {
 				if (!allowed.includes(child.tag)) {
@@ -1719,7 +1951,7 @@ interface BeatPiece {
 function noteValueWithin(
 	beats: number,
 ): { type: string; dots: number; size: number } | null {
-	for (const [type, duration] of Object.entries(GuitarProValues.durations)) {
+	for (const [type, duration] of GuitarProValues.durations) {
 		for (let dots = 3; dots >= 0; dots--) {
 			const size = GuitarProValues.beats(duration, { dots });
 			if (size <= beats + 1e-8) {
@@ -1761,6 +1993,10 @@ const JUMP_UNTIL: Record<string, string> = {
 	coda: "AlCoda",
 };
 
+interface WriterTransposition extends GuitarProTransposition {
+	diatonic: number;
+}
+
 interface StaffContext {
 	id: string;
 	tuning: number[];
@@ -1768,9 +2004,49 @@ interface StaffContext {
 	pitches: GuitarProPitchWriter;
 	/** Semitones from written to sounding pitch, from the part's `<transpose>`. */
 	shift: number;
+	transposition: WriterTransposition;
 	/**
 	 * The drum kit of a staff of unpitched notes: the standard kit, then any
 	 * drums the part draws or names differently; null for a pitched staff.
 	 */
 	kit: GuitarProDrumArticulation[] | null;
+}
+
+const DIATONIC_STEPS = ["C", "D", "E", "F", "G", "A", "B"] as const;
+const DIATONIC_SEMITONES: Record<string, number> = {
+	C: 0,
+	D: 2,
+	E: 4,
+	F: 5,
+	G: 7,
+	A: 9,
+	B: 11,
+};
+const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
+const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
+
+/** Next diatonic upper neighbor in the measure's key as a sounding MIDI pitch for GPIF `<Trill>`. */
+function trillTargetMidi(source: Note, shift: number): number {
+	const pitch = source.pitch!;
+	const soundingMidi = GuitarProValues.midi(pitch) + shift;
+	const index = DIATONIC_STEPS.indexOf(
+		pitch.step as (typeof DIATONIC_STEPS)[number],
+	);
+	if (index < 0) {
+		return Math.min(127, soundingMidi + 2);
+	}
+	const nextStep = DIATONIC_STEPS[(index + 1) % 7]!;
+	const nextOctave = pitch.octave + (index === 6 ? 1 : 0);
+	const fifths = source.measure.getKey(source.staff)?.fifths ?? 0;
+	const alter =
+		fifths > 0 && SHARP_ORDER.slice(0, fifths).includes(nextStep)
+			? 1
+			: fifths < 0 && FLAT_ORDER.slice(0, -fifths).includes(nextStep)
+				? -1
+				: 0;
+	const target =
+		(nextOctave + 1) * 12 + DIATONIC_SEMITONES[nextStep]! + alter + shift;
+	return target > soundingMidi && target <= 127
+		? target
+		: Math.min(127, soundingMidi + 1);
 }

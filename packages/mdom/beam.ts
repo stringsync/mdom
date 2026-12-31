@@ -29,7 +29,7 @@ export class Beam extends MElement {
 
 	/** The begin/continue/end value: required text on a `<beam>`, and drives pairing. */
 	get beamValue(): BeamValue {
-		return required(this.text, "value of <beam>") as BeamValue;
+		return required(this.text?.trim(), "value of <beam>") as BeamValue;
 	}
 
 	/** The note this marker hangs off of. An attached marker always has one. */
@@ -70,8 +70,8 @@ export class Beam extends MElement {
 		return {
 			siblings: noteMarkers(this, (note) => note.beams, "beams"),
 			// Raw text reads so resolution tolerates a malformed valueless marker.
-			isOpen: (beam) => beam.text === "begin",
-			isClose: (beam) => beam.text === "end",
+			isOpen: (beam) => beam.text?.trim() === "begin",
+			isClose: (beam) => beam.text?.trim() === "end",
 		};
 	}
 }
@@ -82,7 +82,10 @@ export class Beam extends MElement {
  * begin/continue/end value. Chord members are transparent (the beam is notated on
  * the chord's lead), so a run spanning a chord stays intact and carries only lead
  * notes; so are rests carrying no beam markers, which sit under a beam without
- * breaking it.
+ * breaking it. Grace notes and main notes are folded separately so an unbeamed
+ * grace note or a beamed grace group inside a main-note beam neither ends nor
+ * absorbs the surrounding run; returned runs stay in document order of their
+ * first note.
  *
  * A level-1 `end` does NOT close the run, only a new `begin`, or a note that
  * isn't beamed at all, does. Guitar Pro writes a triplet-of-16ths + 2-16ths beat
@@ -93,14 +96,18 @@ export class Beam extends MElement {
  */
 export function groupBeamRuns(notes: Note[]): BeamRun[] {
 	const runs: BeamRun[] = [];
-	let current: BeamRun | null = null;
+	let currentMain: BeamRun | null = null;
+	let currentGrace: BeamRun | null = null;
 	for (const note of notes) {
 		if (note.isChordMember) {
 			continue;
 		}
+		const isGrace = note.isGrace;
 		// Raw text reads so the fold tolerates a malformed valueless marker.
 		const beams = note.beams;
-		const value = beams.find((beam) => beam.number === "1")?.text ?? null;
+		const value =
+			beams.find((beam) => beam.number === "1")?.text?.trim() ?? null;
+		let current: BeamRun | null = isGrace ? currentGrace : currentMain;
 		if (value === "begin") {
 			current = { notes: [note], breaksAfter: [] };
 			runs.push(current);
@@ -110,11 +117,15 @@ export function groupBeamRuns(notes: Note[]): BeamRun[] {
 			continue; // a rest can sit under a beam
 		} else {
 			current = null;
-			continue;
+		}
+		if (isGrace) {
+			currentGrace = current;
+		} else {
+			currentMain = current;
 		}
 		if (
 			current &&
-			beams.some((beam) => beam.number !== "1" && beam.text === "end")
+			beams.some((beam) => beam.number !== "1" && beam.text?.trim() === "end")
 		) {
 			current.breaksAfter.push(current.notes.length - 1);
 		}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import JSZip from "jszip";
 import { GuitarProParser } from "./guitar-pro-parser";
 import { GuitarProSerializer } from "./guitar-pro-serializer";
 import { collectUnsupported } from "./guitar-pro-test-events";
@@ -144,16 +145,50 @@ describe("Guitar Pro note techniques", () => {
 		]);
 	});
 
-	it("imports note vibrato as wavy lines", async () => {
+	it("imports note and tremolo-bar vibrato as wavy lines", async () => {
 		const doc = await parser.parseFromBlob(fixture("vibrato.gp"));
 		const notes = doc.score.parts[0]!.measures.flatMap(
 			(measure) => measure.notes,
 		);
 		const covered = notes.filter((note) => note.wavyLines.length);
-		expect(covered.length).toBe(2);
+		expect(covered.length).toBe(4);
 		expect(
 			covered.every((note) => note.wavyLines[0]!.partner?.note === note),
 		).toBe(true);
+	});
+
+	it("imports wide VibratoWTremBar and ignores NoHarmonic or empty HType in GPIF", async () => {
+		const zip = await JSZip.loadAsync(
+			await fixture("vibrato.gp").arrayBuffer(),
+		);
+		let gpif = await zip.file("Content/score.gpif")!.async("string");
+		gpif = gpif
+			.replace(
+				'<Property name="VibratoWTremBar">\n<Strength>Slight</Strength>\n</Property>',
+				'<Property name="VibratoWTremBar">\n<Strength>Wide</Strength>\n</Property>',
+			)
+			.replace(
+				'<Note id="0">\n<Vibrato>Slight</Vibrato>\n<InstrumentArticulation>0</InstrumentArticulation>\n<Properties>',
+				'<Note id="0">\n<Vibrato>Slight</Vibrato>\n<InstrumentArticulation>0</InstrumentArticulation>\n<Properties><Property name="HarmonicType"><HType>NoHarmonic</HType></Property>',
+			)
+			.replace(
+				'<Note id="1">\n<Vibrato>Slight</Vibrato>\n<InstrumentArticulation>0</InstrumentArticulation>\n<Properties>',
+				'<Note id="1">\n<Vibrato>Slight</Vibrato>\n<InstrumentArticulation>0</InstrumentArticulation>\n<Properties><Property name="HarmonicType"><HType></HType></Property>',
+			);
+		zip.file("Content/score.gpif", gpif);
+
+		const doc = await parser.parseFromBlob(
+			new Blob([await zip.generateAsync({ type: "arraybuffer" })]),
+		);
+		const notes = doc.score.parts[0]!.measures[0]!.notes;
+
+		expect(notes[0]!.harmonic).toBeNull();
+		expect(notes[1]!.harmonic).toBeNull();
+		expect(notes.map((note) => note.wavyLines.length)).toEqual([2, 2, 2, 2]);
+		expect(notes[2]!.wavyLines[0]!.getAttribute("smufl")).toBe(
+			"wiggleVibratoWide",
+		);
+		expect(notes[3]!.wavyLines[0]!.getAttribute("smufl")).toBeNull();
 	});
 
 	it("round trips legato, slides and vibrato through GPIF", async () => {

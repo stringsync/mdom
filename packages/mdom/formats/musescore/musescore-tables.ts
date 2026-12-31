@@ -111,14 +111,18 @@ export function tuningFromMidi(midi: number): StaffTuningSpec {
 
 /** Maps a MuseScore clef code (e.g. `G`, `F`, `C3`, `G8vb`, `TAB`, `PERC`) to MusicXML. */
 export function clefFromMuseScore(code: string): ClefSpec | null {
-	return CLEF_TABLE[code.trim()] ?? null;
+	const key = code.trim();
+	return Object.hasOwn(CLEF_TABLE, key) ? (CLEF_TABLE[key] ?? null) : null;
 }
 
 /** Maps a MuseScore `<durationType>` to its MusicXML note type and quarter-note fraction. */
 export function durationFromMuseScore(
 	durationType: string,
 ): DurationInfo | null {
-	return DURATION_TABLE[durationType.trim()] ?? null;
+	const key = durationType.trim();
+	return Object.hasOwn(DURATION_TABLE, key)
+		? (DURATION_TABLE[key] ?? null)
+		: null;
 }
 
 /** Multiplier for `dots` augmentation dots: 0 -> 1/1, 1 -> 3/2, 2 -> 7/4, etc. */
@@ -132,14 +136,20 @@ export function dotMultiplier(dots: number): Fraction {
 
 /** Maps a MuseScore `<Accidental><subtype>` to a MusicXML accidental text value. */
 export function accidentalFromMuseScore(subtype: string): string | null {
-	return ACCIDENTAL_TABLE[subtype.trim()] ?? null;
+	const key = subtype.trim();
+	return Object.hasOwn(ACCIDENTAL_TABLE, key)
+		? (ACCIDENTAL_TABLE[key] ?? null)
+		: null;
 }
 
 /** Maps a MuseScore `<Articulation><subtype>` (v3 or v4 SMuFL) to MusicXML marks. */
 export function articulationFromMuseScore(
 	subtype: string,
 ): ArticulationMapping | null {
-	return ARTICULATION_TABLE[subtype.trim()] ?? null;
+	const key = subtype.trim();
+	return Object.hasOwn(ARTICULATION_TABLE, key)
+		? (ARTICULATION_TABLE[key] ?? null)
+		: null;
 }
 
 /** Returns a valid MusicXML `<dynamics>` tag name, or null when non-standard. */
@@ -150,7 +160,10 @@ export function dynamicFromMuseScore(subtype: string): string | null {
 
 /** Maps a MuseScore drum or note `<head>` name to a MusicXML {@link NoteheadValue}. */
 export function noteheadFromMuseScore(head: string): NoteheadValue | null {
-	return NOTEHEAD_TABLE[head.trim()] ?? null;
+	const key = head.trim();
+	return Object.hasOwn(NOTEHEAD_TABLE, key)
+		? (NOTEHEAD_TABLE[key] ?? null)
+		: null;
 }
 
 /**
@@ -182,7 +195,10 @@ export function harmonyQualityFromMuseScore(
 
 /** Maps a MuseScore `<BarLine><subtype>` into MusicXML barline style and repeat flags. */
 export function barlineFromMuseScore(subtype: string): BarlineMapping | null {
-	return BARLINE_TABLE[subtype.trim()] ?? null;
+	const key = subtype.trim();
+	return Object.hasOwn(BARLINE_TABLE, key)
+		? (BARLINE_TABLE[key] ?? null)
+		: null;
 }
 
 /**

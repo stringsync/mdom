@@ -162,7 +162,7 @@ describe("GuitarProSerializer", () => {
 			.addNote({ step: "C", octave: 4, type: "quarter" });
 		note.child("duration")!.setText("1");
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"duration disagrees",
 		);
 	});
@@ -177,7 +177,7 @@ describe("GuitarProSerializer", () => {
 		);
 		chord.notes[1]!.child("duration")!.setText("128");
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"chord members must share",
 		);
 	});
@@ -187,7 +187,7 @@ describe("GuitarProSerializer", () => {
 			.getOrCreateVoice("1")
 			.addNote({ step: "C", octave: 4, alter: 0.5, type: "quarter" });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"Invalid MIDI pitch",
 		);
 	});
@@ -196,7 +196,7 @@ describe("GuitarProSerializer", () => {
 		document.score.addPart({ name: "Bass" }).addMeasure();
 		document.score.parts[0]!.addMeasure();
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"same number of measures",
 		);
 	});
@@ -207,7 +207,7 @@ describe("GuitarProSerializer", () => {
 			.addMeasure()
 			.setTime({ beats: 3, beatType: 4 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"matching meter",
 		);
 	});
@@ -219,9 +219,40 @@ describe("GuitarProSerializer", () => {
 		measure.getOrCreateVoice("4").addRest({ type: "whole" });
 		measure.getOrCreateVoice("5").addRest({ type: "whole" });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"at most four voices",
 		);
+	});
+
+	it("marks inactive middle voice slots with -1 when a higher slot stays active", async () => {
+		measure
+			.getOrCreateVoice("1")
+			.addNote({ step: "C", octave: 5, type: "whole" });
+		measure
+			.getOrCreateVoice("2")
+			.addNote({ step: "G", octave: 4, type: "whole" });
+		measure
+			.getOrCreateVoice("3")
+			.addNote({ step: "E", octave: 4, type: "whole" });
+		measure
+			.getOrCreateVoice("4")
+			.addNote({ step: "C", octave: 4, type: "whole" });
+		document.score.parts[0]!.addMeasure()
+			.getOrCreateVoice("4")
+			.addNote({ step: "D", octave: 4, type: "whole" });
+
+		const gpif = await gpifOf(await serializer.serializeToBlob(document));
+		const secondBarVoices = gpif
+			.child("Bars")
+			?.childrenNamed("Bar")[1]
+			?.child("Voices")
+			?.text?.split(" ");
+
+		expect(secondBarVoices).toHaveLength(4);
+		expect(secondBarVoices![0]).not.toBe("-1");
+		expect(secondBarVoices![1]).toBe("-1");
+		expect(secondBarVoices![2]).toBe("-1");
+		expect(secondBarVoices![3]).not.toBe("-1");
 	});
 
 	it("rejects unsupported annotations by default", async () => {
@@ -231,7 +262,9 @@ describe("GuitarProSerializer", () => {
 		const lyric = new MElement("harmony");
 		note.append(lyric);
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow("<harmony>");
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
+			"<harmony>",
+		);
 	});
 
 	it("exports core notes when omitting annotations is explicitly requested", async () => {
@@ -269,7 +302,7 @@ describe("GuitarProSerializer", () => {
 			.addNote({ step: "C", octave: 4, type: "quarter" });
 		note.child("duration")!.setText("0");
 
-		expect(
+		await expect(
 			serializer.serializeToBlob(document, { unsupported: "omit" }),
 		).rejects.toThrow("duration disagrees");
 	});
@@ -280,7 +313,7 @@ describe("GuitarProSerializer", () => {
 			.getOrCreateVoice("1", { staff: "3" })
 			.addNote({ step: "C", octave: 4, type: "whole" });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"declared staff",
 		);
 	});
@@ -295,7 +328,7 @@ describe("GuitarProSerializer", () => {
 		first.addTie(next);
 		next.remove();
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"ties must connect",
 		);
 	});
@@ -304,7 +337,7 @@ describe("GuitarProSerializer", () => {
 		measure.setTime({ beats: 3, beatType: 4 });
 		measure.getOrCreateVoice("1").addRest({ type: "whole" });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"duration disagrees",
 		);
 	});
@@ -315,7 +348,7 @@ describe("GuitarProSerializer", () => {
 			.addNote({ step: "C", octave: 4, type: "whole" });
 		measure.setKey({ fifths: 1, onset: 1 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"mid-measure key or time",
 		);
 	});
@@ -330,7 +363,7 @@ describe("GuitarProSerializer", () => {
 		notations.append(technical);
 		note.append(notations);
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"<custom-technique>",
 		);
 	});
@@ -338,7 +371,7 @@ describe("GuitarProSerializer", () => {
 	it("rejects unsupported clefs without inventing a replacement", async () => {
 		measure.setClef({ sign: "C", line: 1 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"Unsupported Guitar Pro clef",
 		);
 	});

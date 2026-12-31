@@ -93,7 +93,7 @@ export class Ornament extends MElement {
 
 	/** An `<accidental-mark>`'s glyph name (its text); null otherwise. */
 	get accidentalMark(): string | null {
-		return this.tag === "accidental-mark" ? this.text : null;
+		return this.tag === "accidental-mark" ? (this.text?.trim() ?? null) : null;
 	}
 	/**
 	 * The `smufl` glyph name, which an `other-*` mark gives to say how its free

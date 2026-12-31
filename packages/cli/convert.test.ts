@@ -212,7 +212,7 @@ describe("convert", () => {
 			"/scores/song.musicxml",
 			new TextEncoder().encode("<score-partwise/>"),
 		);
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "song.gp5" }),
 		).rejects.toThrow(".gp5");
 	});
@@ -222,7 +222,7 @@ describe("convert", () => {
 			"/scores/song.musicxml",
 			new TextEncoder().encode("<score-partwise/>"),
 		);
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "song.gpx" }),
 		).rejects.toThrow(".gpx");
 	});
@@ -292,10 +292,10 @@ describe("convert", () => {
 			"/scores/song.musicxml",
 			new TextEncoder().encode("<score-partwise/>"),
 		);
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "song.mscz" }),
 		).rejects.toThrow(".mscz");
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "song.mscx" }),
 		).rejects.toThrow(".mscx");
 	});
@@ -350,21 +350,21 @@ describe("convert", () => {
 	});
 
 	it("rejects an unsupported input extension before reading", async () => {
-		expect(convert({ ...opts, input: "legacy.gtp" })).rejects.toThrow(
+		await expect(convert({ ...opts, input: "legacy.gtp" })).rejects.toThrow(
 			"Unsupported score extension: .gtp",
 		);
 		expect(files.contents.has("/scores/song.gp")).toBe(false);
 	});
 
 	it("rejects an output without a format extension", async () => {
-		expect(convert({ ...opts, output: "result" })).rejects.toThrow(
+		await expect(convert({ ...opts, output: "result" })).rejects.toThrow(
 			"Unsupported score extension: (none)",
 		);
 		expect(files.contents.has("/scores/result")).toBe(false);
 	});
 
 	it("rejects identical paths even when force is requested", async () => {
-		expect(
+		await expect(
 			convert({ ...opts, output: "./song.musicxml", force: true }),
 		).rejects.toThrow("different paths");
 		expect(
@@ -375,7 +375,7 @@ describe("convert", () => {
 	it("keeps an existing output unless force is requested", async () => {
 		files.contents.set("/scores/song.gp", new Uint8Array([1, 2, 3]));
 
-		expect(convert(opts)).rejects.toThrow("Output already exists");
+		await expect(convert(opts)).rejects.toThrow("Output already exists");
 		expect(await files.read("/scores/song.gp")).toEqual(
 			new Uint8Array([1, 2, 3]),
 		);
@@ -399,7 +399,7 @@ describe("convert", () => {
 		);
 		files.contents.set("/scores/song.gp", new Uint8Array([1, 2, 3]));
 
-		expect(convert({ ...opts, force: true })).rejects.toThrow();
+		await expect(convert({ ...opts, force: true })).rejects.toThrow();
 		expect(await files.read("/scores/song.gp")).toEqual(
 			new Uint8Array([1, 2, 3]),
 		);
@@ -408,7 +408,7 @@ describe("convert", () => {
 	it("reports a missing input without writing an output", async () => {
 		files.contents.delete("/scores/song.musicxml");
 
-		expect(convert(opts)).rejects.toThrow("Input does not exist");
+		await expect(convert(opts)).rejects.toThrow("Input does not exist");
 		expect(files.contents.size).toBe(0);
 	});
 
@@ -418,7 +418,7 @@ describe("convert", () => {
 			new TextEncoder().encode("<html/>"),
 		);
 
-		expect(convert({ ...opts, output: "result.mxl" })).rejects.toThrow(
+		await expect(convert({ ...opts, output: "result.mxl" })).rejects.toThrow(
 			"Expected a score-partwise document",
 		);
 		expect(files.contents.has("/scores/result.mxl")).toBe(false);
@@ -435,7 +435,7 @@ describe("convert", () => {
 			),
 		);
 
-		expect(convert(opts)).rejects.toThrow("<wedge>");
+		await expect(convert(opts)).rejects.toThrow("<wedge>");
 		expect(files.contents.has("/scores/song.gp")).toBe(false);
 	});
 
@@ -498,7 +498,7 @@ describe("convert", () => {
 			"/scores/with-include.cho",
 			new TextEncoder().encode("{include: /etc/passwd}\n[C]Safe\n"),
 		);
-		expect(
+		await expect(
 			convert({
 				...opts,
 				input: "with-include.cho",
@@ -517,13 +517,13 @@ describe("convert", () => {
 		);
 		expect(doc.score.parts[0]!.measures[0]!.harmonies[0]!.root?.step).toBe("C");
 
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "out.cho" }),
 		).rejects.toThrow("ChordPro is input only");
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "out.chopro" }),
 		).rejects.toThrow("ChordPro is input only");
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "out.crd" }),
 		).rejects.toThrow("ChordPro is input only");
 	});
@@ -567,7 +567,7 @@ describe("convert", () => {
 			new TextEncoder().encode('\\customMeta "x" . :4 0.6{unknownFx} 2.6 |'),
 		);
 
-		expect(
+		await expect(
 			convert({
 				...opts,
 				input: "custom.atex",
@@ -587,8 +587,8 @@ describe("convert", () => {
 		expect(doc.score.parts[0]!.measures[0]!.notes.length).toBe(2);
 	});
 
-	it("rejects writing alphaTex as an output format", () => {
-		expect(convert({ ...opts, output: "song.atex" })).rejects.toThrow(
+	it("rejects writing alphaTex as an output format", async () => {
+		await expect(convert({ ...opts, output: "song.atex" })).rejects.toThrow(
 			"Writing .atex (alphaTex) is not supported",
 		);
 		expect(files.contents.has("/scores/song.atex")).toBe(false);
@@ -621,7 +621,7 @@ describe("convert", () => {
 	});
 
 	it("rejects writing to .abc as an output format", async () => {
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.musicxml", output: "song.abc" }),
 		).rejects.toThrow("Writing .abc (ABC notation) is not supported");
 		expect(files.contents.has("/scores/song.abc")).toBe(false);
@@ -631,7 +631,7 @@ describe("convert", () => {
 		const abc = "X:1\nM:4/4\nL:1/4\nK:C\n!unknownmark! C D E F |";
 		files.contents.set("/scores/song.abc", new TextEncoder().encode(abc));
 
-		expect(
+		await expect(
 			convert({ ...opts, input: "song.abc", output: "out.musicxml" }),
 		).rejects.toThrow("Unsupported ABC feature");
 
@@ -645,5 +645,79 @@ describe("convert", () => {
 			new TextDecoder().decode(await files.read("/scores/out.musicxml")),
 		);
 		expect(doc.score.parts[0]!.measures[0]!.notes.length).toBe(4);
+	});
+
+	it("converts UTF-16 LE, UTF-16 BE, and UTF-8 BOM MusicXML inputs to UTF-8 output", async () => {
+		const utf16Xml = xml.replace('encoding="UTF-8"', 'encoding="UTF-16"');
+		const toUtf16 = (
+			text: string,
+			littleEndian: boolean,
+		): Uint8Array<ArrayBuffer> => {
+			const out = new Uint8Array(new ArrayBuffer(2 + text.length * 2));
+			out[0] = littleEndian ? 0xff : 0xfe;
+			out[1] = littleEndian ? 0xfe : 0xff;
+			for (let i = 0; i < text.length; i++) {
+				const code = text.charCodeAt(i);
+				out[2 + i * 2] = littleEndian ? code & 0xff : code >> 8;
+				out[2 + i * 2 + 1] = littleEndian ? code >> 8 : code & 0xff;
+			}
+			return out;
+		};
+		const utf8Body = new TextEncoder().encode(xml);
+		const utf8Bom = new Uint8Array(new ArrayBuffer(3 + utf8Body.length));
+		utf8Bom.set([0xef, 0xbb, 0xbf]);
+		utf8Bom.set(utf8Body, 3);
+
+		const results: Array<{
+			name: string;
+			hasUtf8Declaration: boolean;
+			title: string | null;
+			step: string | undefined;
+		}> = [];
+		for (const [name, bytes] of [
+			["utf16le.musicxml", toUtf16(utf16Xml, true)],
+			["utf16be.musicxml", toUtf16(utf16Xml, false)],
+			["utf8bom.musicxml", utf8Bom],
+		] as const) {
+			files.contents.set(`/scores/${name}`, bytes);
+			await convert({
+				...opts,
+				input: name,
+				output: `out-${name}`,
+			});
+			const outText = new TextDecoder("utf-8", { fatal: true }).decode(
+				await files.read(`/scores/out-${name}`),
+			);
+			const doc = new MDOMParser().parseFromString(outText);
+			results.push({
+				name,
+				hasUtf8Declaration: outText.includes(
+					'<?xml version="1.0" encoding="UTF-8"?>',
+				),
+				title: doc.score.title,
+				step: doc.score.parts[0]!.measures[0]!.notes[0]!.pitch?.step,
+			});
+		}
+
+		expect(results).toEqual([
+			{
+				name: "utf16le.musicxml",
+				hasUtf8Declaration: true,
+				title: "Étude & variations",
+				step: "C",
+			},
+			{
+				name: "utf16be.musicxml",
+				hasUtf8Declaration: true,
+				title: "Étude & variations",
+				step: "C",
+			},
+			{
+				name: "utf8bom.musicxml",
+				hasUtf8Declaration: true,
+				title: "Étude & variations",
+				step: "C",
+			},
+		]);
 	});
 });

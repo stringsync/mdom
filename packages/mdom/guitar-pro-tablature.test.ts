@@ -95,7 +95,7 @@ describe("Guitar Pro tablature", () => {
 			.addNote({ step: "D", octave: 4, type: "whole" });
 		note.setStringFret({ string: 1, fret: 4 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"pitch disagrees",
 		);
 	});
@@ -106,7 +106,7 @@ describe("Guitar Pro tablature", () => {
 			.addNote({ step: "D", octave: 4, type: "whole" });
 		note.setStringFret({ string: 3, fret: 0 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"Invalid string",
 		);
 	});
@@ -116,7 +116,7 @@ describe("Guitar Pro tablature", () => {
 			.getOrCreateVoice("1")
 			.addNote({ step: "D", octave: 4, type: "whole" });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"needs a string and fret",
 		);
 	});
@@ -128,7 +128,7 @@ describe("Guitar Pro tablature", () => {
 			.addNote({ step: "D", octave: 4, type: "whole" });
 		note.setStringFret({ string: 1, fret: 0 });
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"requires tuning, string and fret",
 		);
 	});
@@ -136,7 +136,7 @@ describe("Guitar Pro tablature", () => {
 	it("rejects a tuning with missing line numbers", async () => {
 		measure.getStaffTunings()[0]!.setAttribute("line", "3");
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"tuning lines must be consecutive",
 		);
 	});
@@ -146,7 +146,7 @@ describe("Guitar Pro tablature", () => {
 		next.copySignaturesFrom(measure);
 		next.getStaffDetails()!.child("capo")!.setText("3");
 
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"mid-score tuning or capo changes",
 		);
 	});

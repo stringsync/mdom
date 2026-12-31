@@ -14,7 +14,7 @@ export class Pitch extends MElement {
 	 * caller has to defend against (and won't).
 	 */
 	get step(): string {
-		return required(this.child("step")?.text, "<step> in <pitch>");
+		return required(this.child("step")?.text?.trim(), "<step> in <pitch>");
 	}
 
 	/** `<octave>`. Required, like {@link step}. */

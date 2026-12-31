@@ -121,7 +121,9 @@ export class AlphaTexEffectParser {
 			return program >= 0 && program <= 127 ? program : null;
 		}
 		const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
-		return GM_INSTRUMENTS[normalized] ?? null;
+		return Object.hasOwn(GM_INSTRUMENTS, normalized)
+			? (GM_INSTRUMENTS[normalized] ?? null)
+			: null;
 	}
 
 	/** Split an alphaTex `\lyrics` string into individual beat syllables (`-` splits, `+` joins). */

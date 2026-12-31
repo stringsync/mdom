@@ -17,7 +17,7 @@ describe("Guitar Pro archives", () => {
 	});
 
 	it("rejects a binary file without a version header with an actionable error", async () => {
-		expect(
+		await expect(
 			parser.parseFromBytes(
 				new TextEncoder().encode("FICHIER GUITAR PRO v5.10"),
 			),
@@ -28,13 +28,13 @@ describe("Guitar Pro archives", () => {
 		const zip = new JSZip();
 		zip.file("score.musicxml", "<score-partwise/>");
 
-		expect(
+		await expect(
 			parser.parseFromBytes(await zip.generateAsync({ type: "uint8array" })),
 		).rejects.toThrow("Content/score.gpif");
 	});
 
 	it("rejects a truncated ZIP archive", async () => {
-		expect(
+		await expect(
 			parser.parseFromBytes(new Uint8Array([0x50, 0x4b, 3, 4])),
 		).rejects.toThrow();
 	});
@@ -43,7 +43,7 @@ describe("Guitar Pro archives", () => {
 		const zip = new JSZip();
 		zip.file("Content/score.gpif", "<GPIF><broken");
 
-		expect(
+		await expect(
 			parser.parseFromBytes(await zip.generateAsync({ type: "uint8array" })),
 		).rejects.toThrow();
 	});
@@ -77,7 +77,7 @@ describe("Guitar Pro archives", () => {
 	});
 
 	it("rejects a document without music", async () => {
-		expect(serializer.serializeToBlob(MDocument.empty())).rejects.toThrow(
+		await expect(serializer.serializeToBlob(MDocument.empty())).rejects.toThrow(
 			"at least one part with measures",
 		);
 	});

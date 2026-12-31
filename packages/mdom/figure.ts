@@ -12,17 +12,17 @@ export class Figure extends MElement {
 
 	/** `<prefix>`: the accidental printed before the numeral (sharp/flat/natural/slash/…); null when none. */
 	get prefix(): string | null {
-		return this.child("prefix")?.text ?? null;
+		return this.child("prefix")?.text?.trim() ?? null;
 	}
 
 	/** `<figure-number>`: the numeral itself, kept as a string; null when the figure is an accidental alone. */
 	get number(): string | null {
-		return this.child("figure-number")?.text ?? null;
+		return this.child("figure-number")?.text?.trim() ?? null;
 	}
 
 	/** `<suffix>`: the accidental or stroke printed after the numeral; null when none. */
 	get suffix(): string | null {
-		return this.child("suffix")?.text ?? null;
+		return this.child("suffix")?.text?.trim() ?? null;
 	}
 
 	/** Whether an `<extend>` line trails this figure (it holds through the next bass notes). */

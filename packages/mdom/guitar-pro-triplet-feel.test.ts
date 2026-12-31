@@ -121,7 +121,7 @@ describe("Guitar Pro triplet feel", () => {
 			"mid-measure swing changes",
 			"swing 5:3 on a 0.5-beat unit",
 		]);
-		expect(serializer.serializeToBlob(document)).rejects.toThrow(
+		await expect(serializer.serializeToBlob(document)).rejects.toThrow(
 			"mid-measure swing",
 		);
 	});

@@ -241,6 +241,15 @@ const elements: ElementRow[] = [
 		["Metronome (hit)", 3, "noteheadXBlack noteheadXBlack noteheadXBlack", "outside", "", 33, "stick.hit.sidestick", 37],
 		["Metronome (bell)", 3, "noteheadBlack noteheadBlack noteheadBlack", "outside", "", 34, "stick.hit.hit", 38],
 	]],
+	["High Q", "unpitched", "HighQ-Percu", [
+		["High Q (hit)", 3, "noteheadBlack noteheadHalf noteheadWhole", "outside", "", 27, "hand.hit.hit", 27],
+	]],
+	["Slap", "unpitched", "Slap-Percu", [
+		["Slap (hit)", 3, "noteheadXBlack noteheadXBlack noteheadXBlack", "outside", "", 28, "hand.hit.slap", 28],
+	]],
+	["Square Click", "snare", "SquareClick-Percu", [
+		["Square Click (hit)", 3, "noteheadXBlack noteheadXBlack noteheadXBlack", "outside", "", 32, "stick.hit.sidestick", 32],
+	]],
 ];
 
 export const guitarProDrumKit: readonly GuitarProDrumArticulation[] =
@@ -289,7 +298,7 @@ const gp6Elements = [
 	[57, 98, 57],
 	[49, 97, 49],
 	[55, 95, 55],
-	[51, 93, 127],
+	[51, 93, 53],
 	[52, 96, 52],
 ];
 

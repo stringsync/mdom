@@ -100,7 +100,7 @@ export class MElement extends MNode {
 
 	/** A copy of this element's attributes. */
 	get attributes(): Record<string, string> {
-		return { ...this.attrs };
+		return Object.assign(Object.create(null), this.attrs);
 	}
 
 	/** An attribute's value, or null when unset. */

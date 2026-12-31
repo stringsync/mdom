@@ -14,8 +14,13 @@ describe("GuitarProParser", () => {
 		const doc = await parser.parseFromBlob(
 			Bun.file(new URL("./fixtures/guitar-pro/notes.gp", import.meta.url)),
 		);
-		const notes = doc.score.parts[0]!.measures[0]!.notes;
+		const measure = doc.score.parts[0]!.measures[0]!;
+		const notes = measure.notes;
 
+		expect(measure.getTranspose("1")).toMatchObject({
+			chromatic: 0,
+			octaveChange: -1,
+		});
 		expect(
 			notes
 				.slice(0, 5)
@@ -26,10 +31,10 @@ describe("GuitarProParser", () => {
 					note.isRest,
 				]),
 		).toEqual([
-			["F", 0, 2, false],
-			["F", 1, 2, false],
-			["G", 0, 2, false],
-			["G", 1, 2, false],
+			["F", 0, 3, false],
+			["F", 1, 3, false],
+			["G", 0, 3, false],
+			["G", 1, 3, false],
 			[undefined, undefined, undefined, true],
 		]);
 		expect(
@@ -235,7 +240,7 @@ describe("GuitarProParser", () => {
 	});
 
 	it("rejects techniques outside the supported subset", async () => {
-		expect(
+		await expect(
 			parser.parseFromBlob(
 				Bun.file(
 					new URL("./fixtures/guitar-pro/harmonics.gp", import.meta.url),

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import JSZip from "jszip";
+import { GuitarProConfiguration } from "./guitar-pro-configuration";
 import { GuitarProParser } from "./guitar-pro-parser";
 import { GuitarProSerializer } from "./guitar-pro-serializer";
 import { MDocument } from "./m-document";
@@ -366,5 +368,214 @@ describe("Guitar Pro round trips", () => {
 			["1", true, 0],
 			["2", false, 0],
 		]);
+	});
+
+	it("compacts more than four score-wide voices per measure while keeping active voices sticky across bars", async () => {
+		const part = document.score.parts[0]!;
+		const bar1 = measure;
+		bar1
+			.getOrCreateVoice("v1")
+			.addNote({ step: "C", octave: 5, type: "whole" });
+		const slurStart = bar1
+			.getOrCreateVoice("v2")
+			.addNote({ step: "G", octave: 4, type: "whole" });
+		bar1
+			.getOrCreateVoice("v3")
+			.addNote({ step: "E", octave: 4, type: "whole" });
+		bar1
+			.getOrCreateVoice("v4")
+			.addNote({ step: "C", octave: 4, type: "whole" });
+
+		const bar2 = part.addMeasure();
+		const slurEnd = bar2
+			.getOrCreateVoice("v2")
+			.addNote({ step: "A", octave: 4, type: "whole" });
+		bar2
+			.getOrCreateVoice("v5")
+			.addNote({ step: "D", octave: 4, type: "whole" });
+		bar2
+			.getOrCreateVoice("v6")
+			.addNote({ step: "B", octave: 3, type: "whole" });
+		slurStart.addSlur(slurEnd);
+
+		const bar3 = part.addMeasure();
+		bar3
+			.getOrCreateVoice("v1")
+			.addNote({ step: "D", octave: 5, type: "whole" });
+		bar3
+			.getOrCreateVoice("v2")
+			.addNote({ step: "B", octave: 4, type: "whole" });
+
+		const result = await parser.parseFromBlob(
+			await serializer.serializeToBlob(document),
+		);
+		const [out1, out2, out3] = result.score.parts[0]!.measures;
+
+		expect(
+			out1!.notes.map((note) => [
+				note.voice,
+				note.pitch?.step,
+				note.pitch?.octave,
+			]),
+		).toEqual([
+			["1", "C", 5],
+			["2", "G", 4],
+			["3", "E", 4],
+			["4", "C", 4],
+		]);
+		expect(
+			out2!.notes.map((note) => [
+				note.voice,
+				note.isRest,
+				note.pitch?.step ?? null,
+			]),
+		).toEqual([
+			["1", true, null],
+			["2", false, "A"],
+			["3", false, "D"],
+			["4", false, "B"],
+		]);
+		expect(
+			out3!.notes.map((note) => [
+				note.voice,
+				note.pitch?.step,
+				note.pitch?.octave,
+			]),
+		).toEqual([
+			["1", "D", 5],
+			["2", "B", 4],
+		]);
+
+		const outSlurStart = out1!.notes.find((note) => note.voice === "2")!;
+		const outSlurEnd = out2!.notes.find((note) => note.voice === "2")!;
+		expect(outSlurStart.slurs.map((slur) => slur.getAttribute("type"))).toEqual(
+			["start"],
+		);
+		expect(outSlurEnd.slurs.map((slur) => slur.getAttribute("type"))).toEqual([
+			"stop",
+		]);
+	});
+
+	it("matches PartConfiguration and LayoutConfiguration track counts when a 3-staff part splits", async () => {
+		measure.setStaveCount(3);
+		measure.setClef({ sign: "F", line: 4, staff: "3" });
+		measure
+			.getOrCreateVoice("1", { staff: "1" })
+			.addNote({ step: "C", octave: 5, type: "whole" });
+		measure
+			.getOrCreateVoice("2", { staff: "2" })
+			.addNote({ step: "C", octave: 4, type: "whole" });
+		measure
+			.getOrCreateVoice("3", { staff: "3" })
+			.addNote({ step: "C", octave: 2, type: "whole" });
+		const bytes = await serializer.serializeToBytes(document);
+		const zip = await JSZip.loadAsync(bytes);
+		const partConfig = new Uint8Array(
+			await zip.file("Content/PartConfiguration")!.async("uint8array"),
+		);
+		const layoutConfig = new Uint8Array(
+			await zip.file("Content/LayoutConfiguration")!.async("uint8array"),
+		);
+		const tablature = new GuitarProConfiguration().readTablature(partConfig);
+
+		expect(tablature).toEqual([false, false]);
+		expect(layoutConfig.length).toBe(6 + 2 * 2);
+
+		const result = await parser.parseFromBytes(bytes);
+		expect(result.score.parts[0]!.measures[0]!.getStaffTunings("1")).toEqual(
+			[],
+		);
+		expect(result.score.parts[1]!.measures[0]!.getStaffTunings("1")).toEqual(
+			[],
+		);
+		expect(schemaErrors(result)).toEqual([]);
+	});
+
+	it("checks every staff in each split track for tablature flags in PartConfiguration", async () => {
+		const source = new MDOMParser().parseFromString(`<score-partwise>
+			<part-list><score-part id="P1"><part-name>Organ+Tab</part-name></score-part></part-list>
+			<part id="P1"><measure number="1">
+				<attributes>
+					<divisions>1</divisions>
+					<time><beats>4</beats><beat-type>4</beat-type></time>
+					<staves>3</staves>
+					<clef number="1"><sign>G</sign><line>2</line></clef>
+					<clef number="2"><sign>F</sign><line>4</line></clef>
+					<clef number="3"><sign>TAB</sign><line>5</line></clef>
+					<staff-details number="3">
+						<staff-lines>2</staff-lines>
+						<staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>
+						<staff-tuning line="2"><tuning-step>A</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>
+					</staff-details>
+				</attributes>
+				<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><staff>1</staff></note>
+				<backup><duration>4</duration></backup>
+				<note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>whole</type><staff>2</staff></note>
+				<backup><duration>4</duration></backup>
+				<note><pitch><step>E</step><octave>2</octave></pitch><duration>4</duration><voice>3</voice><type>whole</type><staff>3</staff><notations><technical><string>2</string><fret>0</fret></technical></notations></note>
+			</measure></part>
+		</score-partwise>`);
+		const bytes = await serializer.serializeToBytes(source);
+		const zip = await JSZip.loadAsync(bytes);
+		const partConfig = new Uint8Array(
+			await zip.file("Content/PartConfiguration")!.async("uint8array"),
+		);
+
+		expect(new GuitarProConfiguration().readTablature(partConfig)).toEqual([
+			false,
+			true,
+		]);
+		const result = await parser.parseFromBytes(bytes);
+		expect(result.score.parts[0]!.measures[0]!.getStaffTunings("1")).toEqual(
+			[],
+		);
+		expect(
+			result.score.parts[1]!.measures[0]!.getStaffTunings("1").map(
+				(tuning) => tuning.midi,
+			),
+		).toEqual([40, 45]);
+		expect(schemaErrors(result)).toEqual([]);
+	});
+
+	it("preserves per-track volume and pan across multi-track round trips", async () => {
+		const piano = document.score.parts[0]!;
+		piano.addInstrument({ id: "P1-I1", name: "Piano" });
+		piano.setMidiInstrument("P1-I1", {
+			channel: 1,
+			program: 1,
+			volume: 60,
+			pan: -90,
+		});
+		const bass = document.score.addPart({ name: "Bass" });
+		bass.addInstrument({ id: "P2-I1", name: "Bass" });
+		bass.setMidiInstrument("P2-I1", {
+			channel: 2,
+			program: 34,
+			volume: 100,
+			pan: 90,
+		});
+		const bassMeasure = bass.addMeasure();
+		bassMeasure.setTime({ beats: 4, beatType: 4 });
+		bassMeasure.setClef({ sign: "F", line: 4 });
+		bassMeasure
+			.getOrCreateVoice("1")
+			.addNote({ step: "E", octave: 2, type: "whole" });
+		measure
+			.getOrCreateVoice("1")
+			.addNote({ step: "C", octave: 4, type: "whole" });
+
+		const result = await parser.parseFromBytes(
+			await serializer.serializeToBytes(document),
+		);
+
+		expect(result.score.parts[0]!.midiInstruments[0]).toMatchObject({
+			volume: 60,
+			pan: -90,
+		});
+		expect(result.score.parts[1]!.midiInstruments[0]).toMatchObject({
+			volume: 100,
+			pan: 90,
+		});
+		expect(schemaErrors(result)).toEqual([]);
 	});
 });

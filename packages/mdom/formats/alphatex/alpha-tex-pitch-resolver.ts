@@ -90,7 +90,9 @@ export class AlphaTexPitchResolver {
 	/** Parse an alphaTex key signature value such as `C`, `Am`, `F#m`, `Bb`, `Gmajor`, or `-2`. */
 	parseKeySignature(token: string): AlphaTexKeySignature | null {
 		const lowered = token.toLowerCase();
-		const named = KEY_SIGNATURES[lowered];
+		const named = Object.hasOwn(KEY_SIGNATURES, lowered)
+			? KEY_SIGNATURES[lowered]
+			: undefined;
 		if (named) {
 			return named;
 		}

@@ -27,7 +27,7 @@ describe("archive size limits", () => {
 			`<score-partwise>${" ".repeat(1_000_000)}</score-partwise>`,
 		);
 
-		expect(
+		await expect(
 			new MDOMParser().parseFromBlob(blob, { maxUncompressedBytes: 100_000 }),
 		).rejects.toThrow("inflates past maxUncompressedBytes");
 	});
@@ -38,7 +38,7 @@ describe("archive size limits", () => {
 			`<score-partwise>${" ".repeat(250)}</score-partwise>`,
 		);
 
-		expect(
+		await expect(
 			new MDOMParser().parseFromBlob(blob, { maxUncompressedBytes: 350 }),
 		).rejects.toThrow("while reading score.musicxml");
 	});
@@ -48,7 +48,7 @@ describe("archive size limits", () => {
 			new URL("./fixtures/guitar-pro/notes.gp", import.meta.url),
 		);
 
-		expect(
+		await expect(
 			new GuitarProParser().parseFromBlob(fixture, {
 				maxUncompressedBytes: 1_000,
 			}),

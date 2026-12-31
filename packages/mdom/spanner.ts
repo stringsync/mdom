@@ -157,7 +157,7 @@ function anchorIn(marker: MElement, measure: Measure): MElement {
  */
 function voiceOf(marker: MElement): string | null {
 	for (let node: MElement | null = marker; node; node = node.parent) {
-		const voice = node.child("voice")?.text;
+		const voice = node.child("voice")?.text?.trim();
 		if (voice != null) {
 			return voice;
 		}
@@ -166,6 +166,24 @@ function voiceOf(marker: MElement): string | null {
 		}
 	}
 	return null;
+}
+
+/**
+ * The `<staff>` in effect for a marker: the nearest ancestor (up to the measure)
+ * that declares one, defaulting to `'1'` (matching `Note.staff` and
+ * `Direction.staff`).
+ */
+function staffOf(marker: MElement): string {
+	for (let node: MElement | null = marker; node; node = node.parent) {
+		const staff = node.child("staff")?.text?.trim();
+		if (staff != null && staff !== "") {
+			return staff;
+		}
+		if (node instanceof Measure) {
+			break;
+		}
+	}
+	return "1";
 }
 
 /**
@@ -227,18 +245,21 @@ function soundsLater(candidate: OnsetKey, incumbent: OnsetKey): boolean {
  *
  * A closer takes the open start with the SAME VOICE when there is one: two voices
  * running in parallel each keep their own arc even when their spans are different
- * lengths, which no purely positional rule gets right. Among the remaining
- * candidates it takes the one at the MOST RECENT ONSET, and the oldest of those
- * sounding together. Recency because a start that reopens a number while it is
- * still open supersedes the stale one, an exporter that emits a start with no
- * stop anywhere (Guitar Pro does) would otherwise leave it open forever, eating
- * every later closer and dragging spans across the rest of the part. Oldest-first
- * within one onset because that's a chord, whose members open together (so voice
- * can't separate them) and whose first start belongs with the first stop.
+ * lengths, which no purely positional rule gets right. When no opener shares its
+ * voice, it prefers an opener on the SAME STAFF: a slur that changes voices
+ * mid-span still pairs with its own staff when the other staff reuses the same
+ * number in between. Among the remaining candidates it takes the one at the MOST
+ * RECENT ONSET, and the oldest of those sounding together. Recency because a start
+ * that reopens a number while it is still open supersedes the stale one, an
+ * exporter that emits a start with no stop anywhere (Guitar Pro does) would
+ * otherwise leave it open forever, eating every later closer and dragging spans
+ * across the rest of the part. Oldest-first within one onset because that's a
+ * chord, whose members open together (so voice can't separate them) and whose
+ * first start belongs with the first stop.
  *
- * All three rules are needed because exporters break the "a number can't reopen
- * before it closes" rule constantly: a divisi stave's two voices, or a chord's
- * members, all slurring under number 1.
+ * All four rules are needed because exporters break the "a number can't reopen
+ * before it closes" rule constantly: a divisi stave's two voices, two hands of a
+ * grand staff, or a chord's members, all slurring under number 1.
  *
  * Cached against the frozen sibling list it pairs, which is itself cached until
  * the next change in the part, so a renderer asking every marker for its partner
@@ -313,8 +334,9 @@ function pairSiblings<T extends MElement>(spec: SpannerSpec<T>): Pairing<T> {
 /**
  * Index in `starts` of the opener `closer` claims: an opener sounding elsewhere
  * beats one sounding with the closer, then same voice beats a different one, then
- * a later onset beats an earlier one, and a tie keeps the earliest still-open
- * start (see {@link pairingOf}). `starts` is already in onset order.
+ * same staff beats a different one, then a later onset beats an earlier one, and
+ * a tie keeps the earliest still-open start (see {@link pairingOf}). `starts` is
+ * already in onset order.
  *
  * The first rule is what keeps a chain-middle note honest. Guitar Pro and Finale
  * write the note that ends one slur and begins the next start-BEFORE-stop, so the
@@ -334,6 +356,8 @@ function openerFor<T extends MElement>(
 	const voice = voiceOf(closer);
 	const matchesVoice = (start: T): boolean =>
 		voice != null && voiceOf(start) === voice;
+	const staff = staffOf(closer);
+	const matchesStaff = (start: T): boolean => staffOf(start) === staff;
 	const closerKey = keys.get(closer)!;
 	const soundsWithCloser = (start: T): boolean => {
 		const key = keys.get(start)!;
@@ -349,6 +373,10 @@ function openerFor<T extends MElement>(
 			}
 		} else if (matchesVoice(candidate) !== matchesVoice(incumbent)) {
 			if (matchesVoice(candidate)) {
+				best = index;
+			}
+		} else if (matchesStaff(candidate) !== matchesStaff(incumbent)) {
+			if (matchesStaff(candidate)) {
 				best = index;
 			}
 		} else if (soundsLater(keys.get(candidate)!, keys.get(incumbent)!)) {

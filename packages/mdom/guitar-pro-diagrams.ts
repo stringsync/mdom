@@ -28,7 +28,7 @@ export function readDiagram(
 	if (root) {
 		const degrees: Degrees = new Map();
 		for (const node of chord!.childrenNamed("Degree")) {
-			const degree = INTERVALS[node.getAttribute("interval") ?? ""];
+			const degree = INTERVALS.get(node.getAttribute("interval") ?? "");
 			const alter =
 				degree == null
 					? undefined
@@ -50,7 +50,7 @@ export function readDiagram(
 	} else if (parsed) {
 		const kind =
 			KINDS.find(([, suffix]) => suffix === parsed.suffix)?.[0] ??
-			SUFFIX_ALIASES[parsed.suffix] ??
+			SUFFIX_ALIASES.get(parsed.suffix) ??
 			"other";
 		spec = { root: parsed.root, kind };
 		if (parsed.bass && !sameStep(parsed.bass, parsed.root)) {
@@ -112,7 +112,7 @@ function readFrame(diagram: MElement): FrameSpec {
 	for (const position of diagram
 		.child("Fingering")
 		?.childrenNamed("Position") ?? []) {
-		const finger = FINGERS[position.getAttribute("finger") ?? ""];
+		const finger = FINGERS.get(position.getAttribute("finger") ?? "");
 		if (!finger) {
 			continue;
 		}
@@ -188,7 +188,7 @@ function writeStep(
 	value: { step: string; alter: number | null },
 	values: GuitarProValues,
 ): void {
-	const accidental = Object.entries(ACCIDENTALS).find(
+	const accidental = [...ACCIDENTALS.entries()].find(
 		([, alter]) => alter === (value.alter ?? 0),
 	)?.[0];
 	if (!accidental) {
@@ -252,7 +252,7 @@ export function writeDiagram(
 		const finger =
 			dot.fingering ??
 			(dot.barre && barre?.fret === dot.fret ? (barre.fingering ?? "1") : null);
-		const name = Object.entries(FINGERS).find(
+		const name = [...FINGERS.entries()].find(
 			([, value]) => value === finger,
 		)?.[0];
 		if (name) {
@@ -287,7 +287,7 @@ export function writeDiagram(
 	for (const [degree, alter] of [...degrees].sort(
 		([first], [second]) => first - second,
 	)) {
-		const interval = Object.entries(INTERVALS).find(
+		const interval = [...INTERVALS.entries()].find(
 			([, value]) => value === degree,
 		)?.[0];
 		const name = alterationName(degree, alter);
@@ -338,54 +338,66 @@ const KINDS: [HarmonyKindValue, string, Record<number, number>][] = [
 ];
 
 /** Suffixes Guitar Pro or its users write that differ from the {@link KINDS} spelling. */
-const SUFFIX_ALIASES: Record<string, HarmonyKindValue> = {
-	min: "minor",
-	"-": "minor",
-	"+": "augmented",
-	M7: "major-seventh",
-	maj: "major",
-	"°": "diminished",
-	"°7": "diminished-seventh",
-	// biome-ignore lint/complexity/useLiteralKeys: a bare ø key trips useNamingConvention's requireAscii
-	["ø"]: "half-diminished",
-	sus: "suspended-fourth",
-};
+const SUFFIX_ALIASES: ReadonlyMap<string, HarmonyKindValue> = new Map([
+	["min", "minor"],
+	["-", "minor"],
+	["+", "augmented"],
+	["M7", "major-seventh"],
+	["maj", "major"],
+	["°", "diminished"],
+	["°7", "diminished-seventh"],
+	["ø", "half-diminished"],
+	["sus", "suspended-fourth"],
+]);
 
-const INTERVALS: Record<string, number> = {
-	Second: 2,
-	Third: 3,
-	Fourth: 4,
-	Fifth: 5,
-	Sixth: 6,
-	Seventh: 7,
-	Ninth: 9,
-	Eleventh: 11,
-	Thirteenth: 13,
-};
+const INTERVALS: ReadonlyMap<string, number> = new Map([
+	["Second", 2],
+	["Third", 3],
+	["Fourth", 4],
+	["Fifth", 5],
+	["Sixth", 6],
+	["Seventh", 7],
+	["Ninth", 9],
+	["Eleventh", 11],
+	["Thirteenth", 13],
+]);
 
 /** Fourths, fifths and elevenths are perfect; the rest major or minor. */
 const PERFECT = new Set([4, 5, 11]);
 
-const ACCIDENTALS: Record<string, number> = {
-	DoubleFlat: -2,
-	Flat: -1,
-	Natural: 0,
-	Sharp: 1,
-	DoubleSharp: 2,
-};
+const ACCIDENTALS: ReadonlyMap<string, number> = new Map([
+	["DoubleFlat", -2],
+	["Flat", -1],
+	["Natural", 0],
+	["Sharp", 1],
+	["DoubleSharp", 2],
+]);
 
-const FINGERS: Record<string, string> = {
-	Thumb: "T",
-	Index: "1",
-	Middle: "2",
-	Ring: "3",
-	Pinky: "4",
-};
+const FINGERS: ReadonlyMap<string, string> = new Map([
+	["Thumb", "T"],
+	["Index", "1"],
+	["Middle", "2"],
+	["Ring", "3"],
+	["Pinky", "4"],
+]);
+
+const PERFECT_ALTERATIONS: ReadonlyMap<string, number> = new Map([
+	["Diminished", -1],
+	["Perfect", 0],
+	["Augmented", 1],
+]);
+
+const IMPERFECT_ALTERATIONS: ReadonlyMap<string, number> = new Map([
+	["Diminished", -2],
+	["Minor", -1],
+	["Major", 0],
+	["Augmented", 1],
+]);
 
 function alteration(degree: number, name: string): number | undefined {
 	return PERFECT.has(degree)
-		? { Diminished: -1, Perfect: 0, Augmented: 1 }[name]
-		: { Diminished: -2, Minor: -1, Major: 0, Augmented: 1 }[name];
+		? PERFECT_ALTERATIONS.get(name)
+		: IMPERFECT_ALTERATIONS.get(name);
 }
 
 function alterationName(degree: number, alter: number): string | undefined {
@@ -466,7 +478,7 @@ function step(node: MElement | null | undefined): HarmonyStepSpec | null {
 	if (!letter || !/^[A-G]$/.test(letter)) {
 		return null;
 	}
-	const alter = ACCIDENTALS[node!.getAttribute("accidental") ?? "Natural"];
+	const alter = ACCIDENTALS.get(node!.getAttribute("accidental") ?? "Natural");
 	if (alter == null) {
 		return null;
 	}

@@ -66,7 +66,7 @@ export class Technical extends MElement {
 			holeType: this.child("hole-type")?.text ?? null,
 			closed: closedValueOf(closed),
 			location: closedLocationOf(closed),
-			shape: this.child("hole-shape")?.text ?? null,
+			shape: this.child("hole-shape")?.text?.trim() ?? null,
 		};
 	}
 
@@ -76,16 +76,16 @@ export class Technical extends MElement {
 			return null;
 		}
 		return {
-			direction: this.child("arrow-direction")?.text ?? null,
-			style: this.child("arrow-style")?.text ?? null,
+			direction: this.child("arrow-direction")?.text?.trim() ?? null,
+			style: this.child("arrow-style")?.text?.trim() ?? null,
 			head: this.child("arrowhead") ? "arrowhead" : null,
-			circular: this.child("circular-arrow")?.text ?? null,
+			circular: this.child("circular-arrow")?.text?.trim() ?? null,
 		};
 	}
 
 	/** The `<handbell>` technique text (damp, martellato, …); null when this is no handbell. */
 	get handbell(): string | null {
-		return this.tag === "handbell" ? this.text : null;
+		return this.tag === "handbell" ? (this.text?.trim() ?? null) : null;
 	}
 
 	/** The `<harmon-mute>` payload; null when this is no harmon mute. */
@@ -252,7 +252,7 @@ function numberAttribute(element: MElement, name: string): number | null {
 }
 
 function closedValueOf(element: MElement | null): ClosedValue | null {
-	const text = element?.text;
+	const text = element?.text?.trim();
 	return text === "yes" || text === "no" || text === "half" ? text : null;
 }
 

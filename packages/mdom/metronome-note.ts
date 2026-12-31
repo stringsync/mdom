@@ -18,7 +18,8 @@ export class MetronomeNote extends MElement {
 
 	/** `<metronome-type>`; 'quarter' when absent. */
 	get type(): NoteType {
-		return (this.child("metronome-type")?.text ?? "quarter") as NoteType;
+		return (this.child("metronome-type")?.text?.trim() ||
+			"quarter") as NoteType;
 	}
 
 	/** `<metronome-dot/>` count. */
@@ -29,7 +30,7 @@ export class MetronomeNote extends MElement {
 	/** `<metronome-beam>` values, document order, how this note beams to its neighbors. */
 	get beams(): BeamValue[] {
 		return this.childrenNamed("metronome-beam").map(
-			(beam) => (beam.text ?? "begin") as BeamValue,
+			(beam) => (beam.text?.trim() || "begin") as BeamValue,
 		);
 	}
 
@@ -67,7 +68,7 @@ export class MetronomeNote extends MElement {
 	/** Beam levels, retaining an omitted number rather than synthesizing the schema default. */
 	get beamDetails(): { value: BeamValue; number: number | null }[] {
 		return this.childrenNamed("metronome-beam").map((node) => ({
-			value: node.text as BeamValue,
+			value: node.text?.trim() as BeamValue,
 			number:
 				node.getAttribute("number") == null
 					? null

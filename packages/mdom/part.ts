@@ -408,6 +408,9 @@ export class Part extends MElement {
 	 * `<staves>` declaration.
 	 */
 	private highestStaffNumber(): number {
+		if (loneClefStaffOf(this) !== null) {
+			return 1;
+		}
 		let highest = 1;
 		const take = (text: string | null | undefined) => {
 			const number = Number(text);
@@ -436,7 +439,7 @@ export class Part extends MElement {
 	get partSymbol(): "none" | "line" | "bracket" | "brace" | "square" | null {
 		for (const measure of measuresOf(this)) {
 			for (const attrs of measure.childrenNamed("attributes")) {
-				const symbol = attrs.child("part-symbol")?.text;
+				const symbol = attrs.child("part-symbol")?.text?.trim();
 				if (symbol != null) {
 					return symbol as "none" | "line" | "bracket" | "brace" | "square";
 				}
@@ -451,6 +454,71 @@ export function measuresOf(part: Part): readonly Measure[] {
 	return memo(part, "measures", stampOf(part, "children"), () =>
 		Object.freeze(part.childrenOfType(Measure)),
 	);
+}
+
+/**
+ * When a part has no `<staves>`, no clef for staff 1 (numbered 1 or
+ * unnumbered), no note with `<staff>`, and every `<clef>` shares one integer
+ * staff number > 1 (as Sibelius writes when exporting one hand of a piano
+ * part), return that staff number so single-staff reads map staff "1" to it.
+ */
+export function loneClefStaffOf(part: Part): string | null {
+	return memo(part, "lone-clef-staff", stampOf(part, "subtree"), () => {
+		let loneStaff: string | null = null;
+		let hasNote = false;
+		for (const measure of measuresOf(part)) {
+			for (const attrs of measure.childrenNamed("attributes")) {
+				if (attrs.child("staves") != null) {
+					return null;
+				}
+				for (const clef of attrs.childrenNamed("clef")) {
+					const raw = clef.getAttribute("number");
+					if (raw == null || raw === "1") {
+						return null;
+					}
+					const number = Number(raw);
+					if (!Number.isInteger(number) || number <= 1) {
+						return null;
+					}
+					const normalized = String(number);
+					if (loneStaff === null) {
+						loneStaff = normalized;
+					} else if (loneStaff !== normalized) {
+						return null;
+					}
+				}
+			}
+			for (const note of measure.childrenNamed("note")) {
+				hasNote = true;
+				if (note.child("staff") != null) {
+					return null;
+				}
+			}
+		}
+		return hasNote ? loneStaff : null;
+	});
+}
+
+/**
+ * Map a caller's staff number for clef and `<staff-details>` reads when the
+ * part uses a lone numbered clef as its single staff: staff "1" reads from
+ * that clef's number, and that number itself is absent (returns null).
+ */
+export function resolveReadStaff(
+	part: Part | null,
+	staff: string,
+): string | null {
+	const lone = part ? loneClefStaffOf(part) : null;
+	if (lone === null) {
+		return staff;
+	}
+	if (staff === "1") {
+		return lone;
+	}
+	if (staff === lone) {
+		return null;
+	}
+	return staff;
 }
 
 /** `measure`'s position among `part`'s measures; -1 when it isn't one of them. */

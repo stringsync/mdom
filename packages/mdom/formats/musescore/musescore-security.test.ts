@@ -19,7 +19,7 @@ describe("MuseScoreParser security hardening", () => {
 			["score.mscx", bloated],
 		]);
 
-		expect(
+		await expect(
 			parser.parseFromBytes(mscz, { maxUncompressedBytes: 10_000 }),
 		).rejects.toThrow("inflates past maxUncompressedBytes");
 	});
@@ -34,7 +34,7 @@ describe("MuseScoreParser security hardening", () => {
 			parser.parseFromString(oversized, { maxUncompressedBytes: 5_000 }),
 		).toThrow("exceeds maxUncompressedBytes");
 
-		expect(
+		await expect(
 			parser.parseFromBytes(new TextEncoder().encode(oversized), {
 				maxUncompressedBytes: 5_000,
 			}),
@@ -54,7 +54,7 @@ describe("MuseScoreParser security hardening", () => {
 		}
 		const mscz = await buildMscz(entries);
 
-		expect(
+		await expect(
 			parser.parseFromBytes(mscz, { maxArchiveEntries: 10 }),
 		).rejects.toThrow("exceeds maxArchiveEntries");
 	});
@@ -78,13 +78,15 @@ describe("MuseScoreParser security hardening", () => {
 				],
 				[badPath, minimalMscx()],
 			]);
-			expect(parser.parseFromBytes(mscz)).rejects.toThrow("rootfile path");
+			await expect(parser.parseFromBytes(mscz)).rejects.toThrow(
+				"rootfile path",
+			);
 		},
 	);
 
 	it("rejects an .mscz archive without META-INF/container.xml or .mscx rootfile", async () => {
 		const noContainer = await buildMscz([["score.mscx", minimalMscx()]]);
-		expect(parser.parseFromBytes(noContainer)).rejects.toThrow(
+		await expect(parser.parseFromBytes(noContainer)).rejects.toThrow(
 			"META-INF/container.xml",
 		);
 
@@ -95,7 +97,7 @@ describe("MuseScoreParser security hardening", () => {
 			],
 			["score_style.mss", "<museScore/>"],
 		]);
-		expect(parser.parseFromBytes(noMscx)).rejects.toThrow(".mscx");
+		await expect(parser.parseFromBytes(noMscx)).rejects.toThrow(".mscx");
 	});
 
 	it("rejects deeply nested XML exceeding maxXmlDepth before recursive parsing", () => {

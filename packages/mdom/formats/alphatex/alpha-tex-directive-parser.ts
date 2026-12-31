@@ -272,7 +272,8 @@ export class AlphaTexDirectiveParser {
 		tag: AlphaTexToken,
 	): void {
 		const raw = this.readTextValue(ctx, tag);
-		const clef = CLEF_MAP[raw.toLowerCase()];
+		const key = raw.toLowerCase();
+		const clef = Object.hasOwn(CLEF_MAP, key) ? CLEF_MAP[key] : undefined;
 		if (!clef) {
 			throw new Error(
 				`alphaTex: invalid clef '${raw}' at line ${tag.line}, column ${tag.column}`,

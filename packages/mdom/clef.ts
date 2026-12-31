@@ -14,7 +14,7 @@ export class Clef extends MElement {
 
 	/** `<sign>`. Required in a well-formed `<clef>`; absence is a malformed document. */
 	get sign(): string {
-		return required(this.child("sign")?.text, "<sign> in <clef>"); // G, F, C, percussion, TAB
+		return required(this.child("sign")?.text?.trim(), "<sign> in <clef>"); // G, F, C, percussion, TAB
 	}
 
 	/**

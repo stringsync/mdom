@@ -198,7 +198,7 @@ function readDisplay(block: MElement | null): TupletDisplay | null {
 		return null;
 	}
 	const number = block.child("tuplet-number")?.text;
-	const type = block.child("tuplet-type")?.text;
+	const type = block.child("tuplet-type")?.text?.trim();
 	return {
 		number: number == null ? null : Number(number),
 		type: (type ?? null) as NoteType | null,

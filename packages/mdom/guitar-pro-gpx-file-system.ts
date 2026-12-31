@@ -56,6 +56,10 @@ function inflateError(): Error {
 	return new Error("mdom: archive inflates past maxUncompressedBytes");
 }
 
+function corruptError(): Error {
+	return new Error("Corrupt Guitar Pro 6 container");
+}
+
 /** Inflates the BCFZ payload that follows the 4-byte header. */
 function decompress(
 	bytes: Uint8Array,
@@ -119,43 +123,69 @@ function inflateToken(
 
 function readFiles(blocks: Uint8Array, limit: number): Map<string, Uint8Array> {
 	const files = new Map<string, Uint8Array>();
+	const visitedSectors = new Set<number>();
 	let remaining = limit;
 	// The first sector is empty; entries begin at the second.
 	let offset = SECTOR_SIZE;
 	while (offset + 3 < blocks.length) {
-		if (readInt(blocks, offset) === 2) {
-			const name = readString(blocks, offset + 0x04, 127);
-			const size = readInt(blocks, offset + 0x8c);
+		const entryOffset = offset;
+		const entrySector = entryOffset / SECTOR_SIZE;
+		visitedSectors.add(entrySector);
+		if (readInt(blocks, entryOffset) === 2) {
+			const name = readString(blocks, entryOffset + 0x04, 127);
+			const size = readInt(blocks, entryOffset + 0x8c);
+			if (size < 0) {
+				throw corruptError();
+			}
 			const chunks: Uint8Array[] = [];
-			const pointers = offset + 0x94;
+			const pointerLimit = Math.min(entryOffset + SECTOR_SIZE, blocks.length);
 			let total = 0;
-			for (let index = 0; ; index++) {
-				const sector = readInt(blocks, pointers + 4 * index);
+			let maxSectorOffset = entryOffset;
+			for (
+				let pointerOffset = entryOffset + 0x94;
+				pointerOffset + 3 < pointerLimit;
+				pointerOffset += 4
+			) {
+				const sector = readInt(blocks, pointerOffset);
 				if (sector <= 0) {
 					break;
 				}
 				const sectorStart = sector * SECTOR_SIZE;
-				if (sectorStart >= blocks.length) {
-					throw new Error("Corrupt Guitar Pro 6 container");
+				if (
+					sectorStart >= blocks.length ||
+					sectorStart <= entryOffset ||
+					visitedSectors.has(sector)
+				) {
+					throw corruptError();
 				}
-				// The next entry starts after the last data sector.
-				offset = sectorStart;
-				chunks.push(blocks.subarray(sectorStart, sectorStart + SECTOR_SIZE));
-				total += SECTOR_SIZE;
+				visitedSectors.add(sector);
+				if (sectorStart > maxSectorOffset) {
+					maxSectorOffset = sectorStart;
+				}
+				const chunk = blocks.subarray(sectorStart, sectorStart + SECTOR_SIZE);
+				total += chunk.length;
+				if (total > limit || Math.min(size, total) > remaining) {
+					throw inflateError();
+				}
+				if (size > 0) {
+					chunks.push(chunk);
+				}
 			}
-			const fileSize = Math.max(0, Math.min(size, total));
+			const fileSize = Math.min(size, total);
 			remaining -= fileSize;
-			if (remaining < 0) {
-				throw inflateError();
-			}
 			const data = new Uint8Array(fileSize);
 			let written = 0;
 			for (const chunk of chunks) {
+				if (written >= fileSize) {
+					break;
+				}
 				const part = chunk.subarray(0, fileSize - written);
 				data.set(part, written);
 				written += part.length;
 			}
 			files.set(name, data);
+			// The next entry starts after the last data sector.
+			offset = maxSectorOffset;
 		}
 		offset += SECTOR_SIZE;
 	}

@@ -163,6 +163,50 @@ describe("Guitar Pro playback", () => {
 			);
 		},
 	);
+
+	it("writes MusicXML midi-instrument volume and pan into ChannelStrip parameters", async () => {
+		const part = document.score.parts[0]!;
+		part.addInstrument({ id: "P1-I1", name: "Piano" });
+		part.setMidiInstrument("P1-I1", {
+			channel: 1,
+			program: 1,
+			volume: 40,
+			pan: -45,
+		});
+		const track = (
+			await exportedTracks(await serializer.serializeToBytes(document))
+		)[0]!;
+		const params = track
+			.child("RSE")
+			?.child("ChannelStrip")
+			?.child("Parameters")
+			?.text?.trim()
+			.split(/\s+/)
+			.map(Number);
+
+		expect(params?.[11]).toBe(0.25);
+		expect(params?.[12]).toBe(0.4);
+	});
+
+	it("reads GP7/8 ChannelStrip volume and pan into MusicXML midi-instrument", async () => {
+		const parsed = await new GuitarProParser().parseFromBlob(
+			Bun.file(new URL("./fixtures/guitar-pro/notes.gp", import.meta.url)),
+		);
+		const midi = parsed.score.parts[0]!.midiInstruments[0]!;
+
+		expect(midi.volume).toBe(75.5);
+		expect(midi.pan).toBe(0);
+	});
+
+	it("reads GP7/8 ChannelStrip volume and pan on percussion tracks", async () => {
+		const parsed = await new GuitarProParser().parseFromBlob(
+			Bun.file(new URL("./fixtures/guitar-pro/drum-tabs.gp", import.meta.url)),
+		);
+		const midi = parsed.score.parts[0]!.getMidiInstrument("P1-I1")!;
+
+		expect(midi.volume).toBe(76);
+		expect(midi.pan).toBe(0);
+	});
 });
 
 async function exportedTracks(bytes: Uint8Array): Promise<MElement[]> {

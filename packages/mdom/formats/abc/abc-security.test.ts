@@ -18,7 +18,7 @@ describe("AbcParser security and DoS guards", () => {
 			parser.parseFromBytes(oversizedInvalidBytes, { maxInputBytes: 64 }),
 		).toThrow(/maximum allowed size/);
 
-		expect(
+		await expect(
 			parser.parseFromBlob(new Blob([abc]), { maxInputBytes: 64 }),
 		).rejects.toThrow(/maximum allowed size/);
 	});

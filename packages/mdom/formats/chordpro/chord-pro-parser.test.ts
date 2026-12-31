@@ -560,7 +560,7 @@ e|---0---3---|
 			expect(() => parser.parseFromBytes(bytes, { maxBytes: 100 })).toThrow(
 				"maximum size",
 			);
-			expect(
+			await expect(
 				parser.parseFromBlob(new Blob([bytes]), { maxBytes: 100 }),
 			).rejects.toThrow("maximum size");
 		});

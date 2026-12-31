@@ -63,9 +63,9 @@ export class GuitarProBeatEffectWriter {
 		);
 		if (tremolos.length) {
 			const marks = tremolos[0]!.tremoloMarks;
-			const speed = Object.keys(TREMOLOS).find(
-				(key) => TREMOLOS[key] === marks,
-			);
+			const speed = [...TREMOLOS.entries()].find(
+				([, value]) => value === marks,
+			)?.[0];
 			if (!speed) {
 				this.values.unsupported(`tremolo of ${marks} marks`);
 			} else {
@@ -101,6 +101,66 @@ export class GuitarProBeatEffectWriter {
 				{ name: "Tapped" },
 			).append(new MElement("Enable"));
 		}
+		if (
+			notes.some((note) =>
+				note.technicals.some((technical) => technical.tag === "golpe"),
+			)
+		) {
+			X.add(beat, "Golpe", "Finger");
+		}
+	}
+
+	/** Write the sustain pedal markers on `staffIds` of `part` as GPIF track automations. */
+	writeSustainPedals(
+		automations: MElement,
+		part: Part,
+		staffIds: readonly string[],
+	): void {
+		const addPedal = (bar: number, position: number, value: string): void => {
+			const node = X.add(automations, "Automation");
+			for (const [tag, text] of Object.entries({
+				Type: "SustainPedal",
+				Linear: "false",
+				Bar: String(bar),
+				Position: String(position),
+				Visible: "true",
+				Value: value,
+			})) {
+				X.add(node, tag, text);
+			}
+		};
+		for (const measure of part.measures) {
+			const barBeats =
+				(Number(measure.getTime()?.beats ?? 4) * 4) /
+				Number(measure.getTime()?.beatType ?? 4);
+			for (const direction of measure.directions) {
+				if (!staffIds.includes(direction.staff)) {
+					continue;
+				}
+				for (const pedal of direction.pedals) {
+					const type = pedal.pedalType;
+					if (type === "sostenuto") {
+						this.values.unsupported("sostenuto pedal");
+						continue;
+					}
+					if (type === "continue") {
+						continue;
+					}
+					const position =
+						barBeats > 0
+							? Math.min(1, Math.max(0, (pedal.measureBeat ?? 0) / barBeats))
+							: 0;
+					if (type === "start") {
+						addPedal(measure.index, position, "0 1");
+					} else if (type === "stop") {
+						addPedal(measure.index, position, "0 3");
+					} else if (type === "change") {
+						addPedal(measure.index, position, "0 3");
+						addPedal(measure.index, position, "0 1");
+					}
+				}
+			}
+		}
 	}
 
 	/** Add the fermata on `notes`, one beat's chord, if any, to `master`'s Fermatas. */
@@ -110,7 +170,9 @@ export class GuitarProBeatEffectWriter {
 		if (!fermata || lead.isGrace) {
 			return;
 		}
-		const type = Object.keys(FERMATAS).find((key) => FERMATAS[key] === fermata);
+		const type = [...FERMATAS.entries()].find(
+			([, value]) => value === fermata,
+		)?.[0];
 		if (!type) {
 			this.values.unsupported(`fermata shape ${fermata}`);
 			return;

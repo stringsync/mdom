@@ -37,7 +37,9 @@ export class AlphaTexHarmonyParser {
 		}
 
 		const qualityText = mainPart.slice(rootParsed.consumed);
-		const matched = QUALITY_TABLE[qualityText];
+		const matched = Object.hasOwn(QUALITY_TABLE, qualityText)
+			? QUALITY_TABLE[qualityText]
+			: undefined;
 		if (matched) {
 			return {
 				root: rootParsed.step,

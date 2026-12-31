@@ -98,7 +98,7 @@ export class Lyric extends MElement {
 
 	/** `<syllabic>`: where this sits in a word, or null when unspecified. */
 	get syllabic(): Syllabic | null {
-		return (this.child("syllabic")?.text ?? null) as Syllabic | null;
+		return (this.child("syllabic")?.text?.trim() ?? null) as Syllabic | null;
 	}
 
 	/**
